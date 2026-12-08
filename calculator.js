@@ -532,12 +532,6 @@
         const res = computeFromInputs(inputs);
         renderResultsPanel(res, inputs);
 
-        const pauloContainer = document.getElementById('paulo-container');
-        if (pauloContainer) {
-            pauloContainer.classList.add('show');
-            setTimeout(() => pauloContainer.classList.remove('show'), 1000);
-        }
-
         const calculationData = {
             id: `calc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             name: inputs.budgetName || 'Sin nombre',

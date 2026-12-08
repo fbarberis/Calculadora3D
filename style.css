@@ -670,27 +670,6 @@ body {
     padding: 0.85rem;
 }
 
-/* Easter egg Paulo */
-.paulo-container {
-    position: fixed;
-    inset: 0;
-    background-color: rgba(0, 0, 0, 0.72);
-    display: none;
-    justify-content: center;
-    align-items: center;
-    z-index: 1080;
-}
-
-.paulo-container.show {
-    display: flex;
-}
-
-.paulo-container img {
-    max-width: 90%;
-    max-height: 90%;
-    border-radius: 15px;
-}
-
 @media (max-width: 991.98px) {
     .sticky-results-col {
         position: static;
