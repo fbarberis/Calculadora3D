@@ -9,6 +9,9 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
     <link rel="stylesheet" href="style.css">
@@ -340,99 +343,83 @@
                 </div>
             </div>
 
-            <!-- Columna derecha: Resultados en tiempo real + Carrito Multipieza + Historial -->
+            <!-- Columna derecha: Panel con Pestañas (Resumen · Pedido · Historial) -->
             <div class="col-lg-5">
                 <div class="sticky-results-col">
-                    <!-- Panel de resultados -->
-                    <div class="app-card mb-4">
-                        <div class="app-card-header">
-                            <h5 class="mb-0">
-                                <i class="fas fa-chart-pie mr-2"></i>Resumen y Desglose
-                                <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Se actualiza en tiempo real mientras editás. La barra de colores muestra qué porcentaje del precio cubre cada costo y cuánto queda de ganancia neta."></i>
-                            </h5>
-                            <span id="live-status-badge" class="badge badge-pill badge-secondary">En vivo</span>
-                        </div>
-                        <div class="app-card-body">
-                            <div id="results"></div>
-
-                            <!-- Escala mayorista sugerida -->
-                            <div id="wholesale-section" class="sub-panel mt-3" style="display: none;">
-                                <div class="sub-panel-title">
-                                    <i class="fas fa-tags mr-1"></i>Escala mayorista sugerida
-                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Referencia rápida con descuentos por volumen (1, 5, 10 y 25 unidades). Hacé clic en cualquier fila para aplicar ese descuento al cálculo actual."></i>
-                                    <small class="text-muted font-weight-normal">(clic para aplicar)</small>
-                                </div>
-                                <div id="wholesale-table-wrap"></div>
-                            </div>
-
-                            <!-- Simulador de Precio Objetivo (cálculo inverso) -->
-                            <div id="target-price-section" class="sub-panel mt-3" style="display: none;">
-                                <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 0.35rem;">
-                                    <div class="sub-panel-title mb-0">
-                                        <i class="fas fa-bullseye mr-1"></i>Precio Objetivo (inverso)
-                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Escribí a cuánto querés vender (por unidad o toda la placa) para ver cuánta ganancia neta y margen real te quedan en venta directa y en MercadoLibre."></i>
-                                    </div>
-                                    <div id="target-scope-toggle" class="btn-group btn-group-sm target-scope-toggle" role="group" aria-label="Modo de precio objetivo" style="display: none;">
-                                        <button type="button" class="btn btn-primary active" data-scope="unit" id="btn-scope-unit" data-toggle="tooltip" title="Ingresá el precio al que querés vender cada pieza individual.">Por unidad</button>
-                                        <button type="button" class="btn btn-outline-secondary" data-scope="plate" id="btn-scope-plate" data-toggle="tooltip" title="Ingresá el precio total al que querés vender toda la placa completa.">Toda la placa</button>
-                                    </div>
-                                </div>
-                                <div class="input-group input-group-sm mb-2">
-                                    <div class="input-group-prepend">
-                                        <span class="input-group-text currency-label">ARS$</span>
-                                    </div>
-                                    <input type="number" id="target-price-input" class="form-control" placeholder="¿Y si lo vendo a...?" min="0" step="any">
-                                    <div class="input-group-append">
-                                        <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled data-toggle="tooltip" title="Ajusta automáticamente tu 'Ganancia base (%)' para que el precio final coincida con tu precio objetivo.">Aplicar margen</button>
-                                    </div>
-                                </div>
-                                <div id="target-price-output"></div>
-                            </div>
-
-                            <!-- Botones de exportación pieza actual -->
-                            <div id="export-actions" class="export-actions mt-3" style="display: none;">
-                                <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="btn-export-pdf" data-toggle="tooltip" title="Descarga un presupuesto limpio en PDF para tu cliente (con tu marca y miniatura, SIN mostrar tus costos ni margen interno).">
-                                    <i class="fas fa-file-pdf mr-1"></i>PDF Cliente
-                                </button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-summary" data-toggle="tooltip" title="Copia un mensaje prolijo listo para pegar en WhatsApp, Instagram o mail (sin mostrar costos internos).">
-                                    <i class="fas fa-copy mr-1"></i>Copiar
-                                </button>
-                                <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-share-whatsapp" data-toggle="tooltip" title="Abre WhatsApp directamente con el presupuesto listo para enviar al cliente.">
-                                    <i class="fab fa-whatsapp mr-1"></i>WhatsApp
-                                </button>
-                            </div>
-                        </div>
+                    <!-- Barra de pestañas -->
+                    <div class="studio-tabs mb-3" id="right-panel-tabs" role="tablist">
+                        <button type="button" class="studio-tab active" data-tab="summary" id="tab-btn-summary" role="tab" aria-selected="true">
+                            <i class="fas fa-chart-pie"></i>
+                            <span>Resumen</span>
+                        </button>
+                        <button type="button" class="studio-tab" data-tab="cart" id="tab-btn-cart" role="tab" aria-selected="false">
+                            <i class="fas fa-shopping-cart"></i>
+                            <span>Pedido</span>
+                            <span id="cart-count" class="tab-badge">0</span>
+                        </button>
+                        <button type="button" class="studio-tab" data-tab="history" id="tab-btn-history" role="tab" aria-selected="false">
+                            <i class="fas fa-history"></i>
+                            <span>Historial</span>
+                            <span id="history-count" class="tab-badge">0</span>
+                        </button>
                     </div>
 
-                    <!-- Carrito / Presupuesto Multipieza -->
-                    <div id="cart-card" class="app-card mb-4">
-                        <div class="app-card-header">
-                            <div class="d-flex align-items-center">
+                    <!-- Pestaña 1: Resumen y Desglose -->
+                    <div id="tab-pane-summary" class="studio-tab-pane active">
+                        <div class="app-card">
+                            <div class="app-card-header">
                                 <h5 class="mb-0">
-                                    <i class="fas fa-shopping-cart mr-2"></i>Pedido Multipieza
-                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Combiná varias piezas o archivos distintos usando '+ Pedido' para generar un único presupuesto PDF o WhatsApp con el total del pedido."></i>
+                                    <i class="fas fa-chart-pie mr-2"></i>Resumen y Desglose
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Se actualiza en tiempo real mientras editás. La barra de colores muestra qué porcentaje del precio cubre cada costo y cuánto queda de ganancia neta."></i>
                                 </h5>
-                                <span id="cart-count" class="badge badge-pill badge-info ml-2">0</span>
+                                <span id="live-status-badge" class="badge badge-pill badge-secondary">En vivo</span>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-cart" style="display: none;">
-                                <i class="fas fa-trash-alt mr-1"></i>Vaciar
-                            </button>
-                        </div>
-                        <div class="app-card-body">
-                            <div id="cart-list"></div>
-                            <div id="cart-footer" style="display: none;">
-                                <div class="cart-total-row mt-2 pt-2">
-                                    <span>Total del pedido:</span>
-                                    <strong id="cart-total-amount" class="text-success"></strong>
+                            <div class="app-card-body">
+                                <div id="results"></div>
+
+                                <!-- Escala mayorista sugerida -->
+                                <div id="wholesale-section" class="sub-panel mt-3" style="display: none;">
+                                    <div class="sub-panel-title">
+                                        <i class="fas fa-tags mr-1"></i>Escala mayorista sugerida
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Referencia rápida con descuentos por volumen (1, 5, 10 y 25 unidades). Hacé clic en cualquier fila para aplicar ese descuento al cálculo actual."></i>
+                                        <small class="text-muted font-weight-normal">(clic para aplicar)</small>
+                                    </div>
+                                    <div id="wholesale-table-wrap"></div>
                                 </div>
-                                <div class="export-actions mt-2">
-                                    <button type="button" class="btn btn-primary btn-sm flex-fill" id="btn-export-cart-pdf" data-toggle="tooltip" title="Genera un solo PDF profesional con todas las piezas del pedido y el total general.">
-                                        <i class="fas fa-file-pdf mr-1"></i>PDF Pedido
+
+                                <!-- Simulador de Precio Objetivo (cálculo inverso) -->
+                                <div id="target-price-section" class="sub-panel mt-3" style="display: none;">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 0.35rem;">
+                                        <div class="sub-panel-title mb-0">
+                                            <i class="fas fa-bullseye mr-1"></i>Precio Objetivo (inverso)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Escribí a cuánto querés vender (por unidad o toda la placa) para ver cuánta ganancia neta y margen real te quedan en venta directa y en MercadoLibre."></i>
+                                        </div>
+                                        <div id="target-scope-toggle" class="btn-group btn-group-sm target-scope-toggle" role="group" aria-label="Modo de precio objetivo" style="display: none;">
+                                            <button type="button" class="btn btn-primary active" data-scope="unit" id="btn-scope-unit" data-toggle="tooltip" title="Ingresá el precio al que querés vender cada pieza individual.">Por unidad</button>
+                                            <button type="button" class="btn btn-outline-secondary" data-scope="plate" id="btn-scope-plate" data-toggle="tooltip" title="Ingresá el precio total al que querés vender toda la placa completa.">Toda la placa</button>
+                                        </div>
+                                    </div>
+                                    <div class="input-group input-group-sm mb-2">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text currency-label">ARS$</span>
+                                        </div>
+                                        <input type="number" id="target-price-input" class="form-control" placeholder="¿Y si lo vendo a...?" min="0" step="any">
+                                        <div class="input-group-append">
+                                            <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled data-toggle="tooltip" title="Ajusta automáticamente tu 'Ganancia base (%)' para que el precio final coincida con tu precio objetivo.">Aplicar margen</button>
+                                        </div>
+                                    </div>
+                                    <div id="target-price-output"></div>
+                                </div>
+
+                                <!-- Botones de exportación pieza actual -->
+                                <div id="export-actions" class="export-actions mt-3" style="display: none;">
+                                    <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="btn-export-pdf" data-toggle="tooltip" title="Descarga un presupuesto limpio en PDF para tu cliente (con tu marca, color y miniatura, SIN mostrar tus costos ni margen interno).">
+                                        <i class="fas fa-file-pdf mr-1"></i>PDF Cliente
                                     </button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-cart" data-toggle="tooltip" title="Copia la lista completa del pedido lista para enviar al cliente.">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-summary" data-toggle="tooltip" title="Copia un mensaje prolijo listo para pegar en WhatsApp, Instagram o mail (sin mostrar costos internos).">
                                         <i class="fas fa-copy mr-1"></i>Copiar
                                     </button>
-                                    <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-whatsapp-cart" data-toggle="tooltip" title="Abre WhatsApp con el detalle de todas las piezas y el total del pedido.">
+                                    <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-share-whatsapp" data-toggle="tooltip" title="Abre WhatsApp directamente con el presupuesto listo para enviar al cliente.">
                                         <i class="fab fa-whatsapp mr-1"></i>WhatsApp
                                     </button>
                                 </div>
@@ -440,28 +427,63 @@
                         </div>
                     </div>
 
-                    <!-- Historial de cálculos previos -->
-                    <div id="saved-calculations" class="app-card">
-                        <div class="app-card-header">
-                            <div class="d-flex align-items-center">
+                    <!-- Pestaña 2: Pedido Multipieza (Carrito) -->
+                    <div id="tab-pane-cart" class="studio-tab-pane">
+                        <div id="cart-card" class="app-card">
+                            <div class="app-card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-shopping-cart mr-2"></i>Pedido Multipieza
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Combiná varias piezas o archivos distintos usando '+ Pedido' para generar un único presupuesto PDF o WhatsApp con el total del pedido."></i>
+                                </h5>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-cart" style="display: none;">
+                                    <i class="fas fa-trash-alt mr-1"></i>Vaciar
+                                </button>
+                            </div>
+                            <div class="app-card-body">
+                                <div id="cart-list"></div>
+                                <div id="cart-footer" style="display: none;">
+                                    <div class="cart-total-row mt-2 pt-2">
+                                        <span>Total del pedido:</span>
+                                        <strong id="cart-total-amount" class="text-success"></strong>
+                                    </div>
+                                    <div class="export-actions mt-3">
+                                        <button type="button" class="btn btn-primary btn-sm flex-fill" id="btn-export-cart-pdf" data-toggle="tooltip" title="Genera un solo PDF profesional con todas las piezas del pedido y el total general.">
+                                            <i class="fas fa-file-pdf mr-1"></i>PDF Pedido
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-cart" data-toggle="tooltip" title="Copia la lista completa del pedido lista para enviar al cliente.">
+                                            <i class="fas fa-copy mr-1"></i>Copiar
+                                        </button>
+                                        <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-whatsapp-cart" data-toggle="tooltip" title="Abre WhatsApp con el detalle de todas las piezas y el total del pedido.">
+                                            <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pestaña 3: Historial de Cálculos Previos -->
+                    <div id="tab-pane-history" class="studio-tab-pane">
+                        <div id="saved-calculations" class="app-card">
+                            <div class="app-card-header">
                                 <h5 class="mb-0">
                                     <i class="fas fa-history mr-2"></i>Cálculos Previos
                                     <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Presupuestos guardados en este navegador. Podés buscarlos, volver a cargarlos al formulario para editarlos o eliminarlos."></i>
                                 </h5>
-                                <span id="history-count" class="badge badge-pill badge-primary ml-2">0</span>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-history" style="display: none;">
+                                    <i class="fas fa-trash-alt mr-1"></i>Limpiar
+                                </button>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-history" style="display: none;">
-                                <i class="fas fa-trash-alt mr-1"></i>Limpiar
-                            </button>
-                        </div>
-                        <div class="app-card-body">
-                            <div class="input-group input-group-sm mb-3" id="history-search-group" style="display: none;">
-                                <div class="input-group-prepend">
-                                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                            <div class="app-card-body">
+                                <div id="history-stats" class="history-stats mb-3" style="display: none;"></div>
+                                <div class="input-group input-group-sm mb-3" id="history-search-group" style="display: none;">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                    </div>
+                                    <input type="text" id="history-search" class="form-control" placeholder="Buscar por nombre, material o fecha...">
                                 </div>
-                                <input type="text" id="history-search" class="form-control" placeholder="Buscar por nombre, material o fecha...">
+                                <div id="calculations-list" class="history-list"></div>
                             </div>
-                            <div id="calculations-list" class="history-list"></div>
                         </div>
                     </div>
                 </div>
@@ -482,6 +504,15 @@
             <div class="custom-modal-body text-center">
                 <div class="preview-modal-image-wrap">
                     <img id="preview-modal-img" src="" alt="Vista previa ampliada del modelo G-code">
+                    <canvas id="preview-modal-canvas" width="680" height="440" style="display: none;"></canvas>
+                    <div id="preview-3d-controls" class="preview-3d-controls" style="display: none;">
+                        <span class="preview-3d-hint"><i class="fas fa-arrows-alt mr-1"></i>Arrastrá para rotar 360° · Rueda para zoom</span>
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-dark" id="btn-3d-zoom-in" data-tooltip="Acercar">+</button>
+                            <button type="button" class="btn btn-dark" id="btn-3d-zoom-out" data-tooltip="Alejar">−</button>
+                            <button type="button" class="btn btn-dark" id="btn-3d-reset" data-tooltip="Restablecer vista 3D"><i class="fas fa-sync-alt"></i></button>
+                        </div>
+                    </div>
                 </div>
                 <div id="preview-modal-meta" class="preview-modal-meta mt-3"></div>
             </div>
@@ -642,6 +673,22 @@
                         <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Aclaración breve al final del PDF (ej: tiempos de entrega, puntos de retiro o demora por secado/pintura)."></i>
                     </label>
                     <input type="text" id="brand-notes-input" class="form-control form-control-sm" placeholder="Ej: Los tiempos de entrega se confirman al aprobar el pedido.">
+                </div>
+
+                <div class="form-group">
+                    <label>
+                        Color principal de marca (app y cabecera PDF)
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tiñe los botones, pestañas y la cabecera/totales de tus presupuestos PDF con la identidad visual de tu emprendimiento."></i>
+                    </label>
+                    <div class="brand-color-picker">
+                        <button type="button" class="brand-swatch" data-color="#3b82f6" style="background:#3b82f6" data-tooltip="Azul Estudio"></button>
+                        <button type="button" class="brand-swatch" data-color="#10b981" style="background:#10b981" data-tooltip="Esmeralda"></button>
+                        <button type="button" class="brand-swatch" data-color="#8b5cf6" style="background:#8b5cf6" data-tooltip="Violeta"></button>
+                        <button type="button" class="brand-swatch" data-color="#f97316" style="background:#f97316" data-tooltip="Naranja Maker"></button>
+                        <button type="button" class="brand-swatch" data-color="#f43f5e" style="background:#f43f5e" data-tooltip="Rojo Coral"></button>
+                        <button type="button" class="brand-swatch" data-color="#06b6d4" style="background:#06b6d4" data-tooltip="Cian Tech"></button>
+                        <input type="color" id="brand-color-input" class="brand-color-custom" value="#3b82f6" data-tooltip="Elegir cualquier color personalizado">
+                    </div>
                 </div>
 
                 <div class="form-group mb-0">

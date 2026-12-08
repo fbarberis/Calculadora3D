@@ -352,83 +352,66 @@
     }
 
     /**
-     * Renderiza una vista previa 3D isométrica en un <canvas> offscreen y devuelve dataURL PNG.
+     * Dibuja la geometría 3D en un <canvas> dado con ángulos de órbita y zoom interactivos.
      */
-    function renderToolpathPreview(geometry, width = 640, height = 480) {
-        if (!geometry || !geometry.segments || geometry.segments.length === 0) return null;
-        if (typeof document === 'undefined') return null;
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+    function drawToolpathOnCanvas(canvas, geometry, viewState = {}) {
+        if (!canvas || !geometry || !geometry.segments || geometry.segments.length === 0) return false;
         const ctx = canvas.getContext('2d');
-        if (!ctx) return null;
+        if (!ctx) return false;
+
+        const width = canvas.width;
+        const height = canvas.height;
+        const yaw = Number.isFinite(viewState.yaw) ? viewState.yaw : Math.PI / 4; // 45°
+        const pitch = Number.isFinite(viewState.pitch) ? viewState.pitch : 0.55; // ~31°
+        const zoom = Number.isFinite(viewState.zoom) ? Math.max(0.4, Math.min(3.5, viewState.zoom)) : 1;
 
         // Fondo oscuro estilizado
         const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-        bgGrad.addColorStop(0, '#0f172a');
-        bgGrad.addColorStop(1, '#1e293b');
+        bgGrad.addColorStop(0, '#0b1222');
+        bgGrad.addColorStop(1, '#172033');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, width, height);
 
         const { minX, maxX, minY, maxY, minZ, maxZ } = geometry.bounds;
         const cx = (minX + maxX) / 2;
         const cy = (minY + maxY) / 2;
-        const cz = minZ;
+        const cz = (minZ + maxZ) / 2;
         const zSpan = Math.max(0.01, maxZ - minZ);
 
-        // Proyección isométrica
-        const cos30 = 0.8660254;
-        const sin30 = 0.5;
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
         const project = (px, py, pz) => {
             const dx = px - cx;
             const dy = py - cy;
             const dz = pz - cz;
-            return {
-                u: (dx - dy) * cos30,
-                v: (dx + dy) * sin30 - dz
-            };
+            // Rotación en Z (yaw) luego inclinación en X (pitch)
+            const rx = dx * cosY - dy * sinY;
+            const ry = dx * sinY + dy * cosY;
+            const u = rx;
+            const v = ry * sinP - dz * cosP;
+            const depth = ry * cosP + dz * sinP;
+            return { u, v, depth };
         };
 
-        // Calcular límites proyectados (incluyendo un pequeño margen de base)
-        let minU = Infinity;
-        let maxU = -Infinity;
-        let minV = Infinity;
-        let maxV = -Infinity;
-
-        const padXY = Math.max(8, Math.max(maxX - minX, maxY - minY) * 0.12);
-        const corners = [
-            [minX - padXY, minY - padXY, minZ],
-            [maxX + padXY, minY - padXY, minZ],
-            [maxX + padXY, maxY + padXY, minZ],
-            [minX - padXY, maxY + padXY, minZ],
-            [minX, minY, maxZ],
-            [maxX, minY, maxZ],
-            [maxX, maxY, maxZ],
-            [minX, maxY, maxZ]
-        ];
-
-        for (const [px, py, pz] of corners) {
-            const p = project(px, py, pz);
-            if (p.u < minU) minU = p.u;
-            if (p.u > maxU) maxU = p.u;
-            if (p.v < minV) minV = p.v;
-            if (p.v > maxV) maxV = p.v;
-        }
-
-        const spanU = Math.max(1, maxU - minU);
-        const spanV = Math.max(1, maxV - minV);
-        const margin = 36;
-        const scale = Math.min((width - margin * 2) / spanU, (height - margin * 2) / spanV);
-        const offsetX = width / 2 - ((minU + maxU) / 2) * scale;
-        const offsetY = height / 2 - ((minV + maxV) / 2) * scale;
+        const padXY = Math.max(8, Math.max(maxX - minX, maxY - minY) * 0.14);
+        const baseRadius = Math.max(
+            10,
+            Math.hypot(maxX - minX + padXY * 2, maxY - minY + padXY * 2, maxZ - minZ) * 0.52
+        );
+        const margin = 38;
+        const scale = (Math.min(width - margin * 2, height - margin * 2) / (baseRadius * 2)) * zoom;
+        const offsetX = width / 2;
+        const offsetY = height / 2;
 
         const toScreen = (px, py, pz) => {
             const p = project(px, py, pz);
             return [p.u * scale + offsetX, p.v * scale + offsetY];
         };
 
-        // Dibujar grilla de cama de impresión en Z = minZ
+        // Grilla de cama de impresión en Z = minZ
         const gMinX = minX - padXY;
         const gMaxX = maxX + padXY;
         const gMinY = minY - padXY;
@@ -454,17 +437,19 @@
         }
         ctx.stroke();
 
-        // Ordenar segmentos ligeramente por Z (de abajo hacia arriba) para mejor lectura 3D
-        const sorted = geometry.segments.slice().sort((a, b) => a[2] - b[2]);
+        // Ordenar segmentos por altura Z
+        if (!geometry._sortedSegments) {
+            geometry._sortedSegments = geometry.segments.slice().sort((a, b) => a[2] - b[2]);
+        }
+        const sorted = geometry._sortedSegments;
 
         ctx.lineCap = 'round';
-        ctx.lineWidth = sorted.length > 8000 ? 1.15 : 1.8;
+        ctx.lineWidth = sorted.length > 8000 ? 1.15 : 1.9;
 
         for (let i = 0; i < sorted.length; i++) {
             const [x1, y1, z1, x2, y2, z2] = sorted[i];
             const ratio = Math.min(1, Math.max(0, ((z1 + z2) / 2 - minZ) / zSpan));
-            // Gradiente visual: azul cian abajo -> índigo/celeste brillante arriba
-            const hue = 195 + ratio * 35; // 195 (cyan) -> 230 (azul violeta)
+            const hue = 195 + ratio * 38;
             const light = 48 + ratio * 22;
             ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 90%, ${light.toFixed(0)}%, 0.88)`;
 
@@ -476,17 +461,32 @@
             ctx.stroke();
         }
 
-        // Etiqueta discreta de dimensiones en esquina inferior
+        // Etiqueta discreta de dimensiones
         const dims = geometry.dimensions;
         if (dims.x > 0 || dims.y > 0 || dims.z > 0) {
             const label = `${dims.x.toFixed(1)} × ${dims.y.toFixed(1)} × ${dims.z.toFixed(1)} mm`;
-            ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+            ctx.font = '600 13px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
             const tw = ctx.measureText(label).width;
             ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
             ctx.fillRect(14, height - 34, tw + 18, 24);
             ctx.fillStyle = '#cbd5e1';
             ctx.fillText(label, 23, height - 18);
         }
+
+        return true;
+    }
+
+    /**
+     * Renderiza una vista previa 3D isométrica en un <canvas> offscreen y devuelve dataURL PNG.
+     */
+    function renderToolpathPreview(geometry, width = 640, height = 480, viewState = {}) {
+        if (!geometry || !geometry.segments || geometry.segments.length === 0) return null;
+        if (typeof document === 'undefined') return null;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        if (!drawToolpathOnCanvas(canvas, geometry, viewState)) return null;
 
         return {
             dataUrl: canvas.toDataURL('image/png'),
@@ -1322,6 +1322,7 @@
             if (!parsed.thumbnail) {
                 const geom = extractToolpathGeometry(fullText);
                 if (geom) {
+                    parsed.geometry = geom;
                     parsed.dimensions = geom.dimensions;
                     parsed.thumbnail = renderToolpathPreview(geom);
                 }
@@ -1340,6 +1341,7 @@
                     const fullText = await file.text();
                     const geom = extractToolpathGeometry(fullText);
                     if (geom) {
+                        parsed.geometry = geom;
                         parsed.dimensions = geom.dimensions;
                         parsed.thumbnail = renderToolpathPreview(geom);
                     }
@@ -1366,6 +1368,7 @@
         parseGcode3mf,
         extractEmbeddedThumbnail,
         extractToolpathGeometry,
+        drawToolpathOnCanvas,
         renderToolpathPreview,
         readGcodeFileSmart,
         detectSlicer

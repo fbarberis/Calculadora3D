@@ -33,6 +33,7 @@
         deposit: '',
         validityDays: 7,
         notes: 'Los tiempos de entrega se confirman al aprobar el pedido.',
+        accentColor: '#3b82f6',
         logoDataUrl: ''
     };
 
@@ -167,12 +168,39 @@
         multiFilaments: [],
         lastResult: null,
         targetPriceScope: 'unit', // 'unit' | 'plate' (cuando pieceQuantity > 1)
+        activeRightTab: 'summary',
+        preview3d: { yaw: Math.PI / 4, pitch: 0.55, zoom: 1, geometry: null },
         draftPresets: [],
         draftPrinters: [],
         draftBrandLogo: '',
         clearConfirmTimer: null,
         deferredInstallPrompt: null
     };
+
+    function hexToRgb(hex) {
+        const clean = String(hex || '').replace('#', '').trim();
+        if (!/^[0-9a-f]{6}$/i.test(clean)) return { r: 59, g: 130, b: 246 };
+        return {
+            r: parseInt(clean.slice(0, 2), 16),
+            g: parseInt(clean.slice(2, 4), 16),
+            b: parseInt(clean.slice(4, 6), 16)
+        };
+    }
+
+    function darkenRgb({ r, g, b }, factor = 0.16) {
+        const clamp = (n) => Math.max(0, Math.min(255, Math.round(n * (1 - factor))));
+        return `rgb(${clamp(r)}, ${clamp(g)}, ${clamp(b)})`;
+    }
+
+    function applyBrandAccentColor(hex) {
+        if (typeof document === 'undefined') return;
+        const validHex = /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? hex : '#3b82f6';
+        const rgb = hexToRgb(validHex);
+        const root = document.documentElement.style;
+        root.setProperty('--accent', validHex);
+        root.setProperty('--accent-hover', darkenRgb(rgb, 0.16));
+        root.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    }
 
     function escapeHtml(text) {
         return String(text ?? '')
@@ -955,13 +983,50 @@
             rows.push(`<tr><td>Comisión MercadoLibre (${res.mlCommission}%)</td><td>${fmt(res.mlCommissionAmount)}</td></tr>`);
         }
 
+        const directComparePrice = roundFinalPrice(res.basePrice, res.currency, inputs.roundingMode || 'auto');
+        const mlCompareComm = Number.isFinite(inputs.mlCommission) && inputs.mlCommission < 100 ? inputs.mlCommission : 13;
+        const mlCompareShip = Number.isFinite(inputs.shippingCost) ? inputs.shippingCost : 0;
+        const mlComparePrice = roundFinalPrice(
+            (res.basePrice + mlCompareShip) / (1 - mlCompareComm / 100),
+            res.currency,
+            inputs.roundingMode || 'auto'
+        );
+
         resultsEl.innerHTML = `
             <div class="price-hero">
                 <div class="price-hero-label">Precio final a cobrar (${res.pieceQuantity} ${plural})</div>
                 <div class="price-hero-amount">${fmt(res.totalToCharge)}</div>
-                <div class="price-hero-sub">
-                    <span>Ganancia neta: <strong>${fmt(res.netProfit)}</strong></span>
-                    ${res.pieceQuantity > 1 ? `<span>Por pieza: <strong>${fmt(res.pricePerPiece)}</strong></span>` : ''}
+                <div class="hero-kpi-strip">
+                    <div class="hero-kpi-item">
+                        <span class="hero-kpi-label">Costo total</span>
+                        <span class="hero-kpi-val">${fmt(res.totalCost)}</span>
+                    </div>
+                    <div class="hero-kpi-item">
+                        <span class="hero-kpi-label">Ganancia neta</span>
+                        <span class="hero-kpi-val text-success">${fmt(res.netProfit)}</span>
+                    </div>
+                    ${
+                        res.pieceQuantity > 1
+                            ? `<div class="hero-kpi-item">
+                                   <span class="hero-kpi-label">Por pieza</span>
+                                   <span class="hero-kpi-val">${fmt(res.pricePerPiece)}</span>
+                               </div>`
+                            : `<div class="hero-kpi-item">
+                                   <span class="hero-kpi-label">Margen base</span>
+                                   <span class="hero-kpi-val">${inputs.profitMargin}%</span>
+                               </div>`
+                    }
+                </div>
+            </div>
+
+            <div class="quick-compare-strip">
+                <div class="compare-pill ${!res.includeMercadoLibre ? 'is-active' : ''}" id="quick-compare-direct" style="cursor:pointer;" data-tooltip="Hacé clic para cotizar en modo Venta Directa (sin comisiones de ML).">
+                    <span class="compare-pill-label"><i class="fas fa-handshake mr-1"></i>Venta Directa</span>
+                    <span class="compare-pill-price">${fmt(directComparePrice)}</span>
+                </div>
+                <div class="compare-pill ${res.includeMercadoLibre ? 'is-active' : ''}" id="quick-compare-ml" style="cursor:pointer;" data-tooltip="Hacé clic para activar/ver el precio publicado en MercadoLibre (${mlCompareComm}% comisión).">
+                    <span class="compare-pill-label"><i class="fas fa-shopping-bag mr-1"></i>MercadoLibre (${mlCompareComm}%)</span>
+                    <span class="compare-pill-price">${fmt(mlComparePrice)}</span>
                 </div>
             </div>
 
@@ -976,6 +1041,21 @@
                 </tbody>
             </table>
         `;
+
+        document.getElementById('quick-compare-direct')?.addEventListener('click', () => {
+            const mlToggle = document.getElementById('ml-toggle');
+            if (mlToggle && mlToggle.checked) {
+                mlToggle.checked = false;
+                mlToggle.dispatchEvent(new Event('change'));
+            }
+        });
+        document.getElementById('quick-compare-ml')?.addEventListener('click', () => {
+            const mlToggle = document.getElementById('ml-toggle');
+            if (mlToggle && !mlToggle.checked) {
+                mlToggle.checked = true;
+                mlToggle.dispatchEvent(new Event('change'));
+            }
+        });
 
         renderWholesaleTiers(res);
         updateTargetPriceSimulator();
@@ -1465,21 +1545,47 @@
         }
     }
 
+    function redrawPreview3DCanvas() {
+        const canvas = document.getElementById('preview-modal-canvas');
+        if (!canvas || !state.preview3d.geometry || !global.GcodeParser?.drawToolpathOnCanvas) return;
+        global.GcodeParser.drawToolpathOnCanvas(canvas, state.preview3d.geometry, state.preview3d);
+    }
+
     function openGcodePreviewModal(info) {
         if (!info || !info.thumbnail) return;
         const modal = document.getElementById('gcode-preview-modal');
         const img = document.getElementById('preview-modal-img');
+        const canvas = document.getElementById('preview-modal-canvas');
+        const controls3d = document.getElementById('preview-3d-controls');
         const title = document.getElementById('preview-modal-title');
         const source = document.getElementById('preview-modal-source');
         const meta = document.getElementById('preview-modal-meta');
         if (!modal || !img) return;
 
-        img.src = info.thumbnail.dataUrl;
         title.textContent = info.fileName || info.originalFileName || 'Vista previa del G-code';
-        source.textContent =
-            info.thumbnail.source === 'embedded'
-                ? `Miniatura embebida por ${info.slicer} (${info.thumbnail.width || '?'}×${info.thumbnail.height || '?'} px)`
-                : `Vista previa 3D isométrica generada automáticamente desde trayectorias G-code (${info.slicer})`;
+
+        const useInteractive3D = Boolean(
+            info.geometry && info.thumbnail.source === 'rendered' && canvas && global.GcodeParser?.drawToolpathOnCanvas
+        );
+
+        if (useInteractive3D) {
+            img.style.display = 'none';
+            canvas.style.display = 'block';
+            if (controls3d) controls3d.style.display = 'flex';
+            state.preview3d = { yaw: Math.PI / 4, pitch: 0.55, zoom: 1, geometry: info.geometry };
+            redrawPreview3DCanvas();
+            source.textContent = `Visor 3D interactivo generado desde trayectorias G-code (${info.slicer})`;
+        } else {
+            if (canvas) canvas.style.display = 'none';
+            if (controls3d) controls3d.style.display = 'none';
+            img.style.display = 'block';
+            img.src = info.thumbnail.dataUrl;
+            state.preview3d.geometry = null;
+            source.textContent =
+                info.thumbnail.source === 'embedded'
+                    ? `Miniatura embebida por ${info.slicer} (${info.thumbnail.width || '?'}×${info.thumbnail.height || '?'} px)`
+                    : `Vista previa 3D generada desde trayectorias G-code (${info.slicer})`;
+        }
 
         const chips = [];
         chips.push(`<span class="meta-chip"><strong>Slicer:</strong> ${escapeHtml(info.slicer)}</span>`);
@@ -1574,6 +1680,7 @@
 
     // --- Branding ---
     function applyBrandingToHeader() {
+        applyBrandAccentColor(state.branding.accentColor || '#3b82f6');
         const titleEl = document.getElementById('header-brand-title');
         const subEl = document.getElementById('header-brand-subtitle');
         const iconEl = document.getElementById('header-brand-icon');
@@ -1717,13 +1824,20 @@
 
     function drawPdfBrandHeader(doc, pageW, margin) {
         const b = state.branding;
+        const accent = hexToRgb(b.accentColor || '#3b82f6');
+
+        // Franja superior con color de marca + cabecera oscura estudio
+        doc.setFillColor(accent.r, accent.g, accent.b);
+        doc.rect(0, 0, pageW, 4, 'F');
         doc.setFillColor(15, 23, 42);
-        doc.rect(0, 0, pageW, 38, 'F');
+        doc.rect(0, 4, pageW, 38, 'F');
 
         let textX = margin;
         if (b.logoDataUrl) {
             try {
-                doc.addImage(b.logoDataUrl, 'PNG', margin, 7, 24, 24, undefined, 'FAST');
+                doc.setFillColor(255, 255, 255);
+                doc.roundedRect(margin, 10, 24, 24, 3, 3, 'F');
+                doc.addImage(b.logoDataUrl, 'PNG', margin + 1.5, 11.5, 21, 21, undefined, 'FAST');
                 textX = margin + 30;
             } catch (_) {}
         }
@@ -1731,31 +1845,40 @@
         doc.setTextColor(255, 255, 255);
         doc.setFontSize(17);
         doc.setFont(undefined, 'bold');
-        doc.text(b.name ? b.name.toUpperCase() : 'PRESUPUESTO DE IMPRESION 3D', textX, 16);
+        doc.text(b.name ? b.name.toUpperCase() : 'PRESUPUESTO DE IMPRESION 3D', textX, 20);
 
         doc.setFontSize(9.5);
         doc.setFont(undefined, 'normal');
         const subLine = b.name
-            ? `Presupuesto de Impresion 3D · Fecha: ${new Date().toLocaleDateString()}`
+            ? `Presupuesto de Impresion 3D  ·  Fecha: ${new Date().toLocaleDateString()}`
             : `Fecha: ${new Date().toLocaleDateString()}`;
-        doc.text(subLine, textX, 23);
+        doc.text(subLine, textX, 27);
 
         const contactLine = [b.contact, b.social].filter(Boolean).join('  |  ');
         if (contactLine) {
             doc.setTextColor(148, 163, 184);
-            doc.text(contactLine, textX, 30);
+            doc.text(contactLine, textX, 34);
         }
     }
 
     function drawPdfBrandFooter(doc, margin) {
         const b = state.branding;
+        const pageW = doc.internal.pageSize.getWidth();
         const days = Math.max(1, parseInt(b.validityDays, 10) || 7);
+
+        doc.setDrawColor(226, 232, 240);
+        doc.line(margin, 260, pageW - margin, 260);
+
         doc.setFont(undefined, 'normal');
         doc.setFontSize(9);
         doc.setTextColor(100, 116, 139);
-        let fy = 268;
+        let fy = 267;
         if (b.deposit) {
+            doc.setFont(undefined, 'bold');
+            doc.setTextColor(51, 65, 85);
             doc.text(`Condiciones de pago: ${b.deposit}`, margin, fy);
+            doc.setFont(undefined, 'normal');
+            doc.setTextColor(100, 116, 139);
             fy += 5.5;
         }
         const notes = b.notes ? ` · ${b.notes}` : '';
@@ -1831,10 +1954,13 @@
 
         y = Math.max(y + 10, hasThumb ? 110 : y + 10);
 
-        const boxH = 34 + (res.pieceQuantity > 1 ? 9 : 0) + (res.discountPercent > 0 ? 7 : 0);
-        doc.setFillColor(241, 245, 249);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(margin, y, pageW - margin * 2, boxH, 3, 3, 'FD');
+        const accent = hexToRgb(state.branding.accentColor || '#3b82f6');
+        const boxH = 36 + (res.pieceQuantity > 1 ? 9 : 0) + (res.discountPercent > 0 ? 7 : 0);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(accent.r, accent.g, accent.b);
+        doc.setLineWidth(0.6);
+        doc.roundedRect(margin, y, pageW - margin * 2, boxH, 3.5, 3.5, 'FD');
+        doc.setLineWidth(0.2);
 
         let boxY = y + 11;
         doc.setFontSize(11);
@@ -1858,10 +1984,10 @@
         }
 
         doc.setFontSize(14);
-        doc.setTextColor(5, 150, 105);
+        doc.setTextColor(accent.r, accent.g, accent.b);
         doc.setFont(undefined, 'bold');
-        doc.text('TOTAL A ABONAR:', margin + 8, boxY + 4);
-        doc.text(fmt(res.totalToCharge), pageW - margin - 8, boxY + 4, { align: 'right' });
+        doc.text('TOTAL A ABONAR:', margin + 8, boxY + 5);
+        doc.text(fmt(res.totalToCharge), pageW - margin - 8, boxY + 5, { align: 'right' });
 
         drawPdfBrandFooter(doc, margin);
 
@@ -1906,13 +2032,18 @@
         doc.setFont(undefined, 'normal');
         doc.setTextColor(15, 23, 42);
 
-        state.cart.forEach((item) => {
+        state.cart.forEach((item, idx) => {
             if (y > 240) {
                 doc.addPage();
                 y = 24;
             }
             const desc = item.material ? `${item.name} (${item.material})` : item.name;
             const lines = doc.splitTextToSize(desc, pageW - margin * 2 - 75);
+            const rowH = Math.max(8, lines.length * 5.2 + 3);
+            if (idx % 2 === 1) {
+                doc.setFillColor(248, 250, 252);
+                doc.rect(margin, y - 5, pageW - margin * 2, rowH, 'F');
+            }
             doc.text(lines, margin + 3, y);
             doc.text(String(item.quantity), pageW - margin - 62, y, { align: 'right' });
             doc.text(formatMoney(item.unitPrice, item.currency), pageW - margin - 34, y, { align: 'right' });
@@ -1920,21 +2051,23 @@
             doc.text(formatMoney(item.totalPrice, item.currency), pageW - margin - 3, y, { align: 'right' });
             doc.setFont(undefined, 'normal');
 
-            const rowH = Math.max(7, lines.length * 5.2 + 2.5);
             doc.setDrawColor(226, 232, 240);
-            doc.line(margin, y + rowH - 3.5, pageW - margin, y + rowH - 3.5);
+            doc.line(margin, y + rowH - 4.5, pageW - margin, y + rowH - 4.5);
             y += rowH;
         });
 
         y += 6;
         const cur = state.cart[0].currency || state.currency;
         const grandTotal = state.cart.reduce((acc, it) => acc + (Number(it.totalPrice) || 0), 0);
+        const accent = hexToRgb(state.branding.accentColor || '#3b82f6');
 
-        doc.setFillColor(236, 253, 245);
-        doc.setDrawColor(167, 243, 208);
-        doc.roundedRect(margin, y, pageW - margin * 2, 16, 3, 3, 'FD');
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(accent.r, accent.g, accent.b);
+        doc.setLineWidth(0.6);
+        doc.roundedRect(margin, y, pageW - margin * 2, 16, 3.5, 3.5, 'FD');
+        doc.setLineWidth(0.2);
         doc.setFontSize(13);
-        doc.setTextColor(5, 150, 105);
+        doc.setTextColor(accent.r, accent.g, accent.b);
         doc.setFont(undefined, 'bold');
         doc.text('TOTAL DEL PEDIDO:', margin + 6, y + 10.5);
         doc.text(formatMoney(grandTotal, cur), pageW - margin - 6, y + 10.5, { align: 'right' });
@@ -2216,9 +2349,35 @@
         if (!calculationsList) return;
 
         const totalCount = state.savedCalculations.length;
+        const statsEl = document.getElementById('history-stats');
         if (countBadge) countBadge.textContent = String(totalCount);
         if (clearBtn) clearBtn.style.display = totalCount > 0 ? 'inline-block' : 'none';
         if (searchGroup) searchGroup.style.display = totalCount > 0 ? 'flex' : 'none';
+
+        if (statsEl) {
+            if (totalCount > 0) {
+                const sameCur = state.savedCalculations.filter((c) => (c.currency || 'ARS') === state.currency);
+                const listForStats = sameCur.length > 0 ? sameCur : state.savedCalculations;
+                const statCur = listForStats[0].currency || state.currency;
+                const sumQuoted = listForStats.reduce((acc, c) => acc + (Number(c.totalToCharge) || 0), 0);
+                const avgProfit =
+                    listForStats.reduce((acc, c) => acc + (Number(c.netProfit) || (Number(c.totalToCharge) - Number(c.totalCost)) || 0), 0) /
+                    listForStats.length;
+                statsEl.innerHTML = `
+                    <div class="history-stat-box">
+                        <small>Total cotizado</small>
+                        <strong>${formatMoney(sumQuoted, statCur)}</strong>
+                    </div>
+                    <div class="history-stat-box">
+                        <small>Ganancia prom.</small>
+                        <strong class="text-success">${formatMoney(avgProfit, statCur)}</strong>
+                    </div>
+                `;
+                statsEl.style.display = 'grid';
+            } else {
+                statsEl.style.display = 'none';
+            }
+        }
 
         if (totalCount === 0) {
             calculationsList.innerHTML =
@@ -2336,6 +2495,7 @@
         document.getElementById('shipping-cost').value = inp.shippingCost ?? 0;
 
         updateLivePreview();
+        switchRightTab('summary');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         showNotification(`Presupuesto "${calc.name}" cargado en el formulario`, 'info');
     }
@@ -2378,6 +2538,19 @@
 
         const label = document.querySelector('label[for="theme-switcher"]');
         if (label) label.textContent = state.theme === 'light' ? 'Modo Oscuro' : 'Modo Claro';
+    }
+
+    function switchRightTab(tabName) {
+        state.activeRightTab = tabName;
+        document.querySelectorAll('#right-panel-tabs .studio-tab').forEach((btn) => {
+            const active = btn.dataset.tab === tabName;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', String(active));
+        });
+        ['summary', 'cart', 'history'].forEach((name) => {
+            const pane = document.getElementById(`tab-pane-${name}`);
+            if (pane) pane.classList.toggle('active', name === tabName);
+        });
     }
 
     function openModal(id) {
@@ -2656,6 +2829,70 @@
             displaySavedCalculations();
             updateLivePreview();
 
+            // Pestañas de columna derecha (Resumen · Pedido · Historial)
+            document.querySelectorAll('#right-panel-tabs .studio-tab').forEach((btn) => {
+                btn.addEventListener('click', () => switchRightTab(btn.dataset.tab));
+            });
+
+            // Controles interactivos del visor 3D en el popup del G-code
+            const canvas3d = document.getElementById('preview-modal-canvas');
+            if (canvas3d) {
+                let dragging = false;
+                let lastX = 0;
+                let lastY = 0;
+                let rafPending = false;
+
+                const scheduleDraw = () => {
+                    if (rafPending) return;
+                    rafPending = true;
+                    requestAnimationFrame(() => {
+                        rafPending = false;
+                        redrawPreview3DCanvas();
+                    });
+                };
+
+                canvas3d.addEventListener('pointerdown', (e) => {
+                    dragging = true;
+                    lastX = e.clientX;
+                    lastY = e.clientY;
+                    canvas3d.setPointerCapture(e.pointerId);
+                });
+                canvas3d.addEventListener('pointermove', (e) => {
+                    if (!dragging) return;
+                    const dx = e.clientX - lastX;
+                    const dy = e.clientY - lastY;
+                    lastX = e.clientX;
+                    lastY = e.clientY;
+                    state.preview3d.yaw += dx * 0.01;
+                    state.preview3d.pitch = Math.max(-1.4, Math.min(1.4, state.preview3d.pitch + dy * 0.01));
+                    scheduleDraw();
+                });
+                const endDrag = () => { dragging = false; };
+                canvas3d.addEventListener('pointerup', endDrag);
+                canvas3d.addEventListener('pointercancel', endDrag);
+                canvas3d.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+                    state.preview3d.zoom = Math.max(0.4, Math.min(3.5, state.preview3d.zoom * factor));
+                    scheduleDraw();
+                }, { passive: false });
+
+                document.getElementById('btn-3d-zoom-in')?.addEventListener('click', () => {
+                    state.preview3d.zoom = Math.min(3.5, state.preview3d.zoom * 1.2);
+                    scheduleDraw();
+                });
+                document.getElementById('btn-3d-zoom-out')?.addEventListener('click', () => {
+                    state.preview3d.zoom = Math.max(0.4, state.preview3d.zoom * 0.83);
+                    scheduleDraw();
+                });
+                document.getElementById('btn-3d-reset')?.addEventListener('click', () => {
+                    state.preview3d.yaw = Math.PI / 4;
+                    state.preview3d.pitch = 0.55;
+                    state.preview3d.zoom = 1;
+                    scheduleDraw();
+                });
+            }
+
             // Selector de moneda y tema
             document.getElementById('currency-selector')?.addEventListener('change', (e) => setCurrency(e.target.value));
             document.getElementById('theme-switcher')?.addEventListener('change', (e) => {
@@ -2876,6 +3113,21 @@
             });
 
             // Modal Branding ("Mi Marca")
+            const syncBrandColorSwatches = (colorHex) => {
+                const input = document.getElementById('brand-color-input');
+                if (input) input.value = colorHex;
+                document.querySelectorAll('.brand-swatch').forEach((btn) => {
+                    btn.classList.toggle('active', (btn.dataset.color || '').toLowerCase() === colorHex.toLowerCase());
+                });
+            };
+
+            document.querySelectorAll('.brand-swatch').forEach((btn) => {
+                btn.addEventListener('click', () => syncBrandColorSwatches(btn.dataset.color));
+            });
+            document.getElementById('brand-color-input')?.addEventListener('input', (e) => {
+                syncBrandColorSwatches(e.target.value);
+            });
+
             const syncBrandLogoPreview = () => {
                 const wrap = document.getElementById('brand-logo-preview-wrap');
                 const img = document.getElementById('brand-logo-preview');
@@ -2897,6 +3149,7 @@
                 document.getElementById('brand-deposit-input').value = state.branding.deposit || '';
                 document.getElementById('brand-validity-input').value = state.branding.validityDays || 7;
                 document.getElementById('brand-notes-input').value = state.branding.notes || '';
+                syncBrandColorSwatches(state.branding.accentColor || '#3b82f6');
                 state.draftBrandLogo = state.branding.logoDataUrl || '';
                 syncBrandLogoPreview();
                 openModal('branding-modal');
@@ -2925,12 +3178,13 @@
                     deposit: document.getElementById('brand-deposit-input').value.trim(),
                     validityDays: Math.max(1, parseInt(document.getElementById('brand-validity-input').value, 10) || 7),
                     notes: document.getElementById('brand-notes-input').value.trim(),
+                    accentColor: document.getElementById('brand-color-input').value || '#3b82f6',
                     logoDataUrl: state.draftBrandLogo
                 };
                 safeStorageSet('businessBranding', JSON.stringify(state.branding));
                 applyBrandingToHeader();
                 closeAllModals();
-                showNotification('Datos de tu marca guardados', 'success');
+                showNotification('Datos y color de tu marca guardados', 'success');
             });
 
             // Modal Configuración de Valores por Defecto
