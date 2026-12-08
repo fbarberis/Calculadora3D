@@ -488,6 +488,7 @@
             filamentWeight: 0,
             weightEstimated: false,
             materialType: '',
+            filaments: [],
             pieceCount: 1,
             thumbnail: null,
             dimensions: null
@@ -509,6 +510,9 @@
 
         let totalWeightG = 0;
         let perExtruderWeightG = 0;
+        let perExtruderWeightList = [];
+        let filamentTypesList = [];
+        let filamentColorsList = [];
         let totalVolumeCm3 = 0;
         let perExtruderVolumeCm3 = 0;
         let totalLengthMm = 0;
@@ -618,6 +622,12 @@
                 const val = comment.split(/[:=]/).slice(1).join(':');
                 const g = sumNumericList(val);
                 if (g > 0) perExtruderWeightG = g;
+                const nums = val
+                    .replace(/[\[\]]/g, '')
+                    .split(/[,;]/)
+                    .map((s) => parseFloat(s.trim()))
+                    .filter((n) => Number.isFinite(n));
+                if (nums.length > 0) perExtruderWeightList = nums;
                 continue;
             }
 
@@ -748,9 +758,25 @@
 
             if (/^(?:filament_type|MATERIAL\.TYPE|material_type)\s*[:=]/i.test(comment)) {
                 const val = comment.split(/[:=]/).slice(1).join(':').trim();
-                const firstType = val.split(/[;,]/)[0].replace(/^["']|["']$/g, '').trim();
-                if (firstType && !info.materialType) {
-                    info.materialType = firstType;
+                const list = val
+                    .split(/[;,]/)
+                    .map((s) => s.replace(/^["']|["']$/g, '').trim())
+                    .filter(Boolean);
+                if (list.length > 0) {
+                    if (filamentTypesList.length === 0) filamentTypesList = list;
+                    if (!info.materialType) info.materialType = list[0];
+                }
+                continue;
+            }
+
+            if (/^(?:filament_colour|filament_color|extruder_colour)\s*[:=]/i.test(comment)) {
+                const val = comment.split(/[:=]/).slice(1).join(':').trim();
+                const list = val
+                    .split(/[;,]/)
+                    .map((s) => s.replace(/^["']|["']$/g, '').trim())
+                    .filter((s) => /^#[0-9a-f]{3,8}$/i.test(s));
+                if (list.length > 0 && filamentColorsList.length === 0) {
+                    filamentColorsList = list;
                 }
                 continue;
             }
@@ -810,6 +836,26 @@
                 const calcVolumeCm3 = (lengthMm * Math.PI * radius * radius) / 1000;
                 info.filamentWeight = calcVolumeCm3 * density;
                 info.weightEstimated = true;
+            }
+        }
+
+        // Construir desglose multi-filamento / AMS si hay pesos por extrusor
+        if (perExtruderWeightList.length > 0) {
+            const activeFilaments = [];
+            perExtruderWeightList.forEach((w, idx) => {
+                if (w > 0.001) {
+                    activeFilaments.push({
+                        id: String(idx + 1),
+                        type: filamentTypesList[idx] || filamentTypesList[0] || info.materialType || 'PLA',
+                        color: filamentColorsList[idx] || '',
+                        weightG: Math.round(w * 100) / 100
+                    });
+                }
+            });
+            if (activeFilaments.length > 0) {
+                info.filaments = activeFilaments;
+                const uniqueTypes = Array.from(new Set(activeFilaments.map((f) => f.type).filter(Boolean)));
+                if (uniqueTypes.length > 0) info.materialType = uniqueTypes.join(', ');
             }
         }
 
@@ -999,6 +1045,7 @@
             filamentWeight: 0,
             weightEstimated: false,
             materialType: '',
+            filaments: [],
             pieceCount: 1,
             plateCount: 0,
             thumbnail: null,
@@ -1047,6 +1094,7 @@
             let totalWeight = 0;
             let totalObjects = 0;
             const materials = new Set();
+            const filamentMap = new Map();
 
             for (const block of plateBlocks) {
                 const metaTags = block.match(/<metadata\s+[^>]*>/gi) || [];
@@ -1073,9 +1121,26 @@
                 let plateFilamentSum = 0;
                 for (const tag of filamentTags) {
                     const attrs = parseXmlAttributes(tag);
-                    if (attrs.type) materials.add(attrs.type.trim());
+                    const fType = (attrs.type || 'PLA').trim();
+                    const fColor = (attrs.color || '').trim();
+                    const fId = (attrs.id || `${fType}-${fColor}`).trim();
+                    if (attrs.type) materials.add(fType);
                     const usedG = parseFloat(attrs.used_g);
-                    if (Number.isFinite(usedG) && usedG > 0) plateFilamentSum += usedG;
+                    if (Number.isFinite(usedG) && usedG > 0) {
+                        plateFilamentSum += usedG;
+                        const mapKey = `${fId}|${fType}|${fColor}`;
+                        const existing = filamentMap.get(mapKey);
+                        if (existing) {
+                            existing.weightG = Math.round((existing.weightG + usedG) * 100) / 100;
+                        } else {
+                            filamentMap.set(mapKey, {
+                                id: fId,
+                                type: fType,
+                                color: fColor,
+                                weightG: Math.round(usedG * 100) / 100
+                            });
+                        }
+                    }
                 }
                 if (totalWeight === 0 && plateFilamentSum > 0) {
                     totalWeight += plateFilamentSum;
@@ -1086,6 +1151,7 @@
             if (totalWeight > 0) info.filamentWeight = totalWeight;
             if (totalObjects > 0) info.pieceCount = totalObjects;
             if (materials.size > 0) info.materialType = Array.from(materials).join(', ');
+            if (filamentMap.size > 0) info.filaments = Array.from(filamentMap.values());
             sliceInfoParsed = info.printTime > 0 || info.filamentWeight > 0;
         }
 

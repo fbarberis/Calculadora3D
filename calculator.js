@@ -19,6 +19,83 @@
         { id: 'tpu', name: 'TPU', cost: 28000, printerWattage: 120, errorMargin: 10 }
     ];
 
+    // Perfiles investigados con consumos promedio reales en impresión PLA y precios de referencia en ARS
+    const DEFAULT_PRINTERS = [
+        {
+            id: 'default-avg',
+            name: 'Perfil Promedio (Genérica / Otra)',
+            watts: 120,
+            price: 750000,
+            lifespanHours: 3000,
+            notes: '220×220×250 mm · Promedio FDM estándar'
+        },
+        {
+            id: 'bambu-a1',
+            name: 'Bambu Lab A1',
+            watts: 95,
+            price: 920000,
+            lifespanHours: 3500,
+            notes: '256×256×256 mm · ~95W prom. PLA (sola; ~1.38M con AMS Lite)'
+        },
+        {
+            id: 'bambu-a1-mini',
+            name: 'Bambu Lab A1 mini',
+            watts: 75,
+            price: 550000,
+            lifespanHours: 3500,
+            notes: '180×180×180 mm · ~75W prom. PLA (sola; ~980k con AMS Lite)'
+        },
+        {
+            id: 'anycubic-kobra-3',
+            name: 'Anycubic Kobra 3',
+            watts: 125,
+            price: 1050000,
+            lifespanHours: 3000,
+            notes: '250×250×260 mm · ~125W prom. PLA · Alta velocidad / ACE Pro'
+        },
+        {
+            id: 'anycubic-kobra-s1',
+            name: 'Anycubic Kobra S1',
+            watts: 135,
+            price: 1300000,
+            lifespanHours: 3500,
+            notes: '250×250×250 mm · ~135W prom. PLA · CoreXY cerrada / ACE Pro'
+        },
+        {
+            id: 'flashforge-ad5x',
+            name: 'Flashforge AD5X',
+            watts: 130,
+            price: 890000,
+            lifespanHours: 3000,
+            notes: '220×220×220 mm · ~130W prom. PLA · CoreXY multicolor IFS'
+        },
+        {
+            id: 'anycubic-kobra-x',
+            name: 'Anycubic Kobra X',
+            watts: 105,
+            price: 950000,
+            lifespanHours: 3000,
+            notes: '260×260×260 mm · ~105W prom. PLA · Multicolor ACE Gen 2'
+        }
+    ];
+
+    const DEFAULT_BRANDING = {
+        name: '',
+        contact: '',
+        social: '',
+        deposit: '',
+        validityDays: 7,
+        notes: 'Los tiempos de entrega se confirman al aprobar el pedido.',
+        logoDataUrl: ''
+    };
+
+    const WHOLESALE_TIERS = [
+        { qty: 1, discount: 0 },
+        { qty: 5, discount: 10 },
+        { qty: 10, discount: 15 },
+        { qty: 25, discount: 20 }
+    ];
+
     function safeStorageGet(key, fallback) {
         if (typeof localStorage === 'undefined') return fallback;
         try {
@@ -36,39 +113,72 @@
         } catch (_) {}
     }
 
-    function loadSavedCalculations() {
+    function loadJsonStorage(key, fallback) {
         try {
-            const parsed = JSON.parse(safeStorageGet('savedCalculations', '[]'));
-            if (!Array.isArray(parsed)) return [];
-            return parsed.map((item, idx) => ({
-                ...item,
-                id: item.id || `legacy-${idx}-${item.date || ''}`
-            }));
+            const parsed = JSON.parse(safeStorageGet(key, 'null'));
+            return parsed !== null ? parsed : fallback;
         } catch (_) {
-            return [];
+            return fallback;
         }
     }
 
+    function loadSavedCalculations() {
+        const parsed = loadJsonStorage('savedCalculations', []);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map((item, idx) => ({
+            ...item,
+            id: item.id || `legacy-${idx}-${item.date || ''}`
+        }));
+    }
+
     function loadPresets() {
-        try {
-            const parsed = JSON.parse(safeStorageGet('materialPresets', 'null'));
-            if (Array.isArray(parsed) && parsed.length > 0) {
-                return parsed.filter((p) => p && p.name);
-            }
-        } catch (_) {}
+        const parsed = loadJsonStorage('materialPresets', null);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.filter((p) => p && p.name);
+        }
         return DEFAULT_PRESETS.map((p) => ({ ...p }));
+    }
+
+    function loadPrinters() {
+        const parsed = loadJsonStorage('printerProfiles', null);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.filter((p) => p && p.name);
+        }
+        return DEFAULT_PRINTERS.map((p) => ({ ...p }));
+    }
+
+    function loadBranding() {
+        const parsed = loadJsonStorage('businessBranding', null);
+        return parsed && typeof parsed === 'object'
+            ? { ...DEFAULT_BRANDING, ...parsed }
+            : { ...DEFAULT_BRANDING };
+    }
+
+    function loadCart() {
+        const parsed = loadJsonStorage('orderCart', []);
+        return Array.isArray(parsed) ? parsed : [];
     }
 
     const state = {
         savedCalculations: loadSavedCalculations(),
         presets: loadPresets(),
+        printers: loadPrinters(),
+        selectedPrinterId: safeStorageGet('selectedPrinterId', 'default-avg'),
+        branding: loadBranding(),
+        cart: loadCart(),
         activePresetId: null,
-        currency: CURRENCIES[safeStorageGet('selectedCurrency', 'ARS')] ? safeStorageGet('selectedCurrency', 'ARS') : 'ARS',
+        currency: CURRENCIES[safeStorageGet('selectedCurrency', 'ARS')]
+            ? safeStorageGet('selectedCurrency', 'ARS')
+            : 'ARS',
         theme: safeStorageGet('selectedTheme', 'dark') === 'light' ? 'light' : 'dark',
         currentGcode: null,
+        multiFilaments: [],
         lastResult: null,
         draftPresets: [],
-        clearConfirmTimer: null
+        draftPrinters: [],
+        draftBrandLogo: '',
+        clearConfirmTimer: null,
+        deferredInstallPrompt: null
     };
 
     function escapeHtml(text) {
@@ -134,14 +244,42 @@
         return GCODE_EXTENSIONS.some((ext) => lower.endsWith(ext));
     }
 
+    function getPrinterDepreciationPerHour(printer) {
+        if (!printer) return 0;
+        const price = Number(printer.price) || 0;
+        const hours = Number(printer.lifespanHours) || 0;
+        if (price <= 0 || hours <= 0) return 0;
+        return Math.round((price / hours) * 100) / 100;
+    }
+
+    function roundFinalPrice(rawAmount, currencyCode) {
+        if (!Number.isFinite(rawAmount) || rawAmount <= 0) return 0;
+        const cfg = getCurrencyConfig(currencyCode);
+        if (cfg.commercialRound && rawAmount >= 50) {
+            return Math.max(0, Math.ceil(rawAmount / 10) * 10 - 1);
+        }
+        return Math.round(rawAmount * 100) / 100;
+    }
+
+    function guessPresetCostForType(typeStr) {
+        const upper = String(typeStr || '').toUpperCase();
+        const exact = state.presets.find((p) => p.name.toUpperCase() === upper);
+        if (exact) return exact.cost;
+        const partial = state.presets.find((p) => upper.includes(p.name.toUpperCase()));
+        if (partial) return partial.cost;
+        return state.presets[0] ? state.presets[0].cost : 19000;
+    }
+
     /**
-     * Núcleo puro de cálculo de costos y precio final (testeable sin DOM).
+     * Núcleo puro de cálculo de costos y precio final (soporta multi-filamento, amortización, descuento y ML).
      */
     function calculateCosts(params) {
         const {
             hoursDecimal,
             materialWeight,
             materialCostPerKg,
+            useMultiFilament = false,
+            filaments = [],
             printerWattage,
             electricityRate,
             depreciationPerHour = 0,
@@ -149,6 +287,7 @@
             laborCost = 0,
             errorMargin = 0,
             profitMargin = 0,
+            discountPercent = 0,
             useQuantity = false,
             pieceQuantity: rawPieceQuantity = 1,
             includeMercadoLibre = false,
@@ -161,12 +300,6 @@
 
         if (!Number.isFinite(hoursDecimal) || hoursDecimal < 0) {
             throw new Error('El tiempo de impresión no es válido');
-        }
-        if (!Number.isFinite(materialWeight) || materialWeight <= 0) {
-            throw new Error('El peso del material debe ser mayor a 0');
-        }
-        if (!Number.isFinite(materialCostPerKg) || materialCostPerKg < 0) {
-            throw new Error('El costo del material no puede ser negativo');
         }
         if (!Number.isFinite(printerWattage) || printerWattage < 0) {
             throw new Error('El consumo de la impresora no puede ser negativo');
@@ -189,6 +322,9 @@
         if (!Number.isFinite(profitMargin) || profitMargin < 0) {
             throw new Error('El margen de ganancia no puede ser negativo');
         }
+        if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent >= 100) {
+            throw new Error('El descuento debe estar entre 0% y 99%');
+        }
         if (includeMercadoLibre) {
             if (!Number.isFinite(mlCommission) || mlCommission < 0 || mlCommission >= 100) {
                 throw new Error('La comisión de MercadoLibre debe ser un porcentaje entre 0 y 99.9%');
@@ -198,19 +334,45 @@
             }
         }
 
-        // 1. Material
-        const totalMaterialCost = (materialWeight / 1000) * materialCostPerKg;
+        // 1. Material (único o multi-filamento / AMS)
+        let effectiveWeight = 0;
+        let totalMaterialCost = 0;
+
+        if (useMultiFilament && Array.isArray(filaments) && filaments.length > 0) {
+            for (const f of filaments) {
+                const w = Number(f.weightG);
+                const c = Number(f.costPerKg);
+                if (!Number.isFinite(w) || w < 0 || !Number.isFinite(c) || c < 0) {
+                    throw new Error('Verifica los pesos y costos de cada filamento');
+                }
+                effectiveWeight += w;
+                totalMaterialCost += (w / 1000) * c;
+            }
+            if (effectiveWeight <= 0) {
+                throw new Error('El peso total de filamentos debe ser mayor a 0 gramos');
+            }
+        } else {
+            if (!Number.isFinite(materialWeight) || materialWeight <= 0) {
+                throw new Error('El peso del material debe ser mayor a 0');
+            }
+            if (!Number.isFinite(materialCostPerKg) || materialCostPerKg < 0) {
+                throw new Error('El costo del material no puede ser negativo');
+            }
+            effectiveWeight = materialWeight;
+            totalMaterialCost = (materialWeight / 1000) * materialCostPerKg;
+        }
+
         const materialCostPerPiece = totalMaterialCost / pieceQuantity;
 
         // 2. Electricidad
         const totalElectricityCost = hoursDecimal * (printerWattage / 1000) * electricityRate;
         const electricityCostPerPiece = totalElectricityCost / pieceQuantity;
 
-        // 3. Amortización / desgaste de impresora
+        // 3. Amortización / desgaste
         const totalDepreciationCost = hoursDecimal * depreciationPerHour;
         const depreciationCostPerPiece = totalDepreciationCost / pieceQuantity;
 
-        // 4. Fallas (sobre material + electricidad + amortización de horas de máquina)
+        // 4. Fallas (sobre material + electricidad + amortización)
         const totalFailureCost =
             (totalMaterialCost + totalElectricityCost + totalDepreciationCost) * (errorMargin / 100);
         const failureCostPerPiece = totalFailureCost / pieceQuantity;
@@ -218,7 +380,6 @@
         // 5. Insumos y mano de obra
         const totalConsumablesCost = consumablesCost;
         const consumablesCostPerPiece = totalConsumablesCost / pieceQuantity;
-
         const totalLaborCost = laborCost;
         const laborCostPerPiece = totalLaborCost / pieceQuantity;
 
@@ -232,8 +393,10 @@
             totalLaborCost;
         const costPerPiece = totalCost / pieceQuantity;
 
-        // 7. Precio base con margen de ganancia
-        const basePrice = totalCost * (1 + profitMargin / 100);
+        // 7. Precio base con margen y descuento comercial
+        const priceBeforeDiscount = totalCost * (1 + profitMargin / 100);
+        const discountAmount = priceBeforeDiscount * (discountPercent / 100);
+        const basePrice = priceBeforeDiscount - discountAmount;
 
         // 8. MercadoLibre: envío + gross-up real de comisión
         const appliedShippingCost = includeMercadoLibre ? shippingCost : 0;
@@ -245,17 +408,14 @@
             rawTotalToCharge = subtotalBeforeML / (1 - appliedMlCommission / 100);
         }
 
-        // 9. Redondeo comercial (múltiplo de 10 - 1 en monedas grandes como ARS/CLP/UYU; 2 decimales en USD/EUR/MXN)
-        const currencyCfg = getCurrencyConfig(currency);
-        let totalToCharge = 0;
-        if (rawTotalToCharge > 0) {
-            if (currencyCfg.commercialRound && rawTotalToCharge >= 50) {
-                totalToCharge = Math.max(0, Math.ceil(rawTotalToCharge / 10) * 10 - 1);
-            } else {
-                totalToCharge = Math.round(rawTotalToCharge * 100) / 100;
-            }
-        }
+        const totalToCharge = roundFinalPrice(rawTotalToCharge, currency);
         const pricePerPiece = totalToCharge / pieceQuantity;
+
+        // Precio unitario de referencia sin descuento para tabla mayorista
+        const rawNoDiscountTotal = includeMercadoLibre
+            ? (priceBeforeDiscount + appliedShippingCost) / (1 - appliedMlCommission / 100)
+            : priceBeforeDiscount;
+        const unitPriceNoDiscount = roundFinalPrice(rawNoDiscountTotal, currency) / pieceQuantity;
 
         const mlCommissionAmount = includeMercadoLibre
             ? totalToCharge * (appliedMlCommission / 100)
@@ -263,7 +423,6 @@
         const netRevenueAfterML = totalToCharge - mlCommissionAmount - appliedShippingCost;
         const netProfit = netRevenueAfterML - totalCost;
 
-        // Composición visual del precio final (porcentajes que suman 100%)
         const denom = totalToCharge > 0 ? totalToCharge : 1;
         const extrasCost = totalConsumablesCost + totalLaborCost;
         const energyAndWear = totalElectricityCost + totalDepreciationCost;
@@ -284,7 +443,8 @@
             }));
 
         return {
-            currency: currencyCfg.code,
+            currency: getCurrencyConfig(currency).code,
+            effectiveWeight,
             pieceQuantity,
             totalMaterialCost,
             materialCostPerPiece,
@@ -300,6 +460,9 @@
             laborCostPerPiece,
             totalCost,
             costPerPiece,
+            priceBeforeDiscount,
+            discountPercent,
+            discountAmount,
             basePrice,
             includeMercadoLibre,
             mlCommission: appliedMlCommission,
@@ -307,18 +470,196 @@
             shippingCost: appliedShippingCost,
             totalToCharge,
             pricePerPiece,
+            unitPriceNoDiscount,
             netProfit,
             breakdownSegments
         };
+    }
+
+    /**
+     * Simulador inverso de Precio Objetivo: dado un precio de venta deseado,
+     * devuelve ganancia neta y margen real tanto directo como por MercadoLibre.
+     */
+    function simulateTargetPrice({ targetPrice, totalCost, mlCommission = 13, shippingCost = 0 }) {
+        const directProfit = targetPrice - totalCost;
+        const directMarginPct = totalCost > 0 ? (directProfit / totalCost) * 100 : 0;
+
+        const mlFee = targetPrice * (mlCommission / 100);
+        const mlNetRevenue = targetPrice - mlFee - shippingCost;
+        const mlProfit = mlNetRevenue - totalCost;
+        const mlMarginPct = totalCost > 0 ? (mlProfit / totalCost) * 100 : 0;
+
+        return {
+            targetPrice,
+            directProfit,
+            directMarginPct,
+            mlFee,
+            mlProfit,
+            mlMarginPct
+        };
+    }
+
+    // --- Perfiles de Impresoras ---
+    function renderPrinterSelector() {
+        const select = document.getElementById('printer-profile');
+        if (!select) return;
+
+        if (!state.printers.some((p) => p.id === state.selectedPrinterId)) {
+            state.selectedPrinterId = state.printers[0] ? state.printers[0].id : '';
+        }
+
+        select.innerHTML = state.printers
+            .map((p) => {
+                const dep = getPrinterDepreciationPerHour(p);
+                return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.watts}W · ${formatMoney(dep)}/h)</option>`;
+            })
+            .join('');
+
+        select.value = state.selectedPrinterId;
+        updatePrinterInfoHint();
+    }
+
+    function updatePrinterInfoHint() {
+        const infoEl = document.getElementById('printer-profile-info');
+        if (!infoEl) return;
+        const printer = state.printers.find((p) => p.id === state.selectedPrinterId);
+        if (!printer) {
+            infoEl.textContent = '';
+            return;
+        }
+        const dep = getPrinterDepreciationPerHour(printer);
+        const extra = printer.notes ? `${printer.notes} · ` : '';
+        infoEl.textContent = `${extra}Amortización: ${formatMoney(printer.price)} / ${printer.lifespanHours} h = ${formatMoney(dep)}/h`;
+    }
+
+    function applyPrinterProfile(printerId, silent = false) {
+        const printer = state.printers.find((p) => p.id === printerId);
+        if (!printer) return;
+        state.selectedPrinterId = printer.id;
+        safeStorageSet('selectedPrinterId', printer.id);
+
+        const select = document.getElementById('printer-profile');
+        if (select) select.value = printer.id;
+
+        document.getElementById('printer-wattage').value = printer.watts;
+        document.getElementById('depreciation-cost').value = Math.round(getPrinterDepreciationPerHour(printer));
+        updatePrinterInfoHint();
+        updateLivePreview();
+        if (!silent) {
+            showNotification(`Impresora "${printer.name}" seleccionada`, 'info');
+        }
+    }
+
+    // --- Multi-filamento / AMS UI ---
+    function renderMultiFilamentRows() {
+        const rowsEl = document.getElementById('multifilament-rows');
+        const totalsEl = document.getElementById('multifilament-totals');
+        if (!rowsEl) return;
+
+        if (state.multiFilaments.length === 0) {
+            const defaultCost = parseFloat(document.getElementById('material-cost')?.value) || 19000;
+            const defaultWeight = parseFloat(document.getElementById('material-weight')?.value) || 0;
+            state.multiFilaments = [
+                { id: '1', type: 'PLA', color: '#3b82f6', weightG: defaultWeight, costPerKg: defaultCost }
+            ];
+        }
+
+        const header = `
+            <div class="multifilament-row preset-editor-header">
+                <span></span>
+                <span>Material</span>
+                <span>Gramos</span>
+                <span>Costo / kg</span>
+                <span></span>
+            </div>
+        `;
+
+        const rowsHtml = state.multiFilaments
+            .map(
+                (f, idx) => `
+                <div class="multifilament-row" data-fidx="${idx}">
+                    <input type="color" class="filament-color-swatch mf-color" value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(f.color) ? f.color : '#3b82f6')}" title="Color del filamento">
+                    <input type="text" class="form-control form-control-sm mf-type" value="${escapeHtml(f.type || 'PLA')}" placeholder="Ej: PLA Silk">
+                    <input type="number" class="form-control form-control-sm mf-weight" value="${f.weightG}" min="0" step="any" placeholder="g">
+                    <input type="number" class="form-control form-control-sm mf-cost" value="${f.costPerKg}" min="0" step="any" placeholder="/kg">
+                    <button type="button" class="btn btn-sm btn-outline-danger mf-del" data-fidx="${idx}" ${state.multiFilaments.length <= 1 ? 'disabled' : ''} title="Quitar filamento">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `
+            )
+            .join('');
+
+        rowsEl.innerHTML = header + rowsHtml;
+
+        rowsEl.querySelectorAll('.multifilament-row[data-fidx]').forEach((row) => {
+            const idx = parseInt(row.dataset.fidx, 10);
+            const syncRow = () => {
+                state.multiFilaments[idx].color = row.querySelector('.mf-color').value;
+                state.multiFilaments[idx].type = row.querySelector('.mf-type').value.trim() || 'PLA';
+                state.multiFilaments[idx].weightG = Math.max(0, parseFloat(row.querySelector('.mf-weight').value) || 0);
+                state.multiFilaments[idx].costPerKg = Math.max(0, parseFloat(row.querySelector('.mf-cost').value) || 0);
+                updateMultiFilamentSummary();
+                updateLivePreview();
+            };
+            row.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', syncRow));
+        });
+
+        rowsEl.querySelectorAll('.mf-del').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.dataset.fidx, 10);
+                if (state.multiFilaments.length > 1) {
+                    state.multiFilaments.splice(idx, 1);
+                    renderMultiFilamentRows();
+                    updateLivePreview();
+                }
+            });
+        });
+
+        updateMultiFilamentSummary();
+    }
+
+    function updateMultiFilamentSummary() {
+        const totalsEl = document.getElementById('multifilament-totals');
+        if (!totalsEl) return;
+        const sumG = state.multiFilaments.reduce((acc, f) => acc + (Number(f.weightG) || 0), 0);
+        const sumCost = state.multiFilaments.reduce(
+            (acc, f) => acc + ((Number(f.weightG) || 0) / 1000) * (Number(f.costPerKg) || 0),
+            0
+        );
+        totalsEl.textContent = `Total: ${sumG.toFixed(2)} g · ${formatMoney(sumCost)}`;
+        const singleWeightEl = document.getElementById('material-weight');
+        if (singleWeightEl && document.getElementById('multifilament-toggle')?.checked) {
+            singleWeightEl.value = sumG.toFixed(2);
+        }
+    }
+
+    function syncMultiFilamentVisibility() {
+        const toggle = document.getElementById('multifilament-toggle');
+        const panel = document.getElementById('multifilament-panel');
+        const singleRow = document.getElementById('single-filament-row');
+        if (!toggle || !panel || !singleRow) return;
+
+        const isMulti = toggle.checked;
+        panel.style.display = isMulti ? 'block' : 'none';
+        singleRow.style.display = isMulti ? 'none' : 'flex';
+        if (isMulti) {
+            renderMultiFilamentRows();
+        }
+        updateLivePreview();
     }
 
     // --- Lectura del formulario ---
     function readFormInputs() {
         const timeStr = document.getElementById('print-time').value;
         const timeParsed = parseTimeInput(timeStr);
+        const useMultiFilament = Boolean(document.getElementById('multifilament-toggle')?.checked);
 
         return {
             budgetName: document.getElementById('budget-name').value.trim(),
+            printerId: state.selectedPrinterId,
+            useMultiFilament,
+            filaments: useMultiFilament ? state.multiFilaments.map((f) => ({ ...f })) : [],
             materialCostPerKg: parseNonNegativeNumber(document.getElementById('material-cost').value, NaN),
             materialWeight: parseNonNegativeNumber(document.getElementById('material-weight').value, 0),
             printTimeStr: timeStr.trim(),
@@ -330,6 +671,7 @@
             laborCost: parseNonNegativeNumber(document.getElementById('labor-cost').value, 0),
             errorMargin: parseNonNegativeNumber(document.getElementById('error-margin').value, 0),
             profitMargin: parseNonNegativeNumber(document.getElementById('profit-margin').value, 0),
+            discountPercent: parseNonNegativeNumber(document.getElementById('discount-percent').value, 0),
             useQuantity: document.getElementById('quantity-toggle').checked,
             pieceQuantity: parseInt(document.getElementById('piece-quantity').value, 10),
             includeMercadoLibre: document.getElementById('ml-toggle').checked,
@@ -350,11 +692,19 @@
         if (!inputs.timeParsed) {
             return fail('print-time', 'El formato del tiempo debe ser HH:MM:SS (ej: 01:30:00)');
         }
-        if (!Number.isFinite(inputs.materialWeight) || inputs.materialWeight <= 0) {
-            return fail('material-weight', 'El peso del material debe ser mayor a 0 gramos');
-        }
-        if (!Number.isFinite(inputs.materialCostPerKg)) {
-            return fail('material-cost', 'Ingresa un costo de material válido (mayor o igual a 0)');
+        if (inputs.useMultiFilament) {
+            const totalG = inputs.filaments.reduce((acc, f) => acc + (Number(f.weightG) || 0), 0);
+            if (totalG <= 0) {
+                if (showFeedback) showNotification('El peso total de los filamentos debe ser mayor a 0 g', 'danger');
+                return false;
+            }
+        } else {
+            if (!Number.isFinite(inputs.materialWeight) || inputs.materialWeight <= 0) {
+                return fail('material-weight', 'El peso del material debe ser mayor a 0 gramos');
+            }
+            if (!Number.isFinite(inputs.materialCostPerKg)) {
+                return fail('material-cost', 'Ingresa un costo de material válido (mayor o igual a 0)');
+            }
         }
         if (!Number.isFinite(inputs.printerWattage)) {
             return fail('printer-wattage', 'El consumo en watts debe ser mayor o igual a 0');
@@ -377,6 +727,9 @@
         if (!Number.isFinite(inputs.profitMargin)) {
             return fail('profit-margin', 'El margen de ganancia debe ser mayor o igual a 0');
         }
+        if (!Number.isFinite(inputs.discountPercent) || inputs.discountPercent >= 100) {
+            return fail('discount-percent', 'El descuento debe estar entre 0% y 99%');
+        }
         if (inputs.useQuantity && (!Number.isFinite(inputs.pieceQuantity) || inputs.pieceQuantity < 1)) {
             return fail('piece-quantity', 'La cantidad de piezas debe ser al menos 1');
         }
@@ -396,6 +749,8 @@
             hoursDecimal: inputs.timeParsed.totalHours,
             materialWeight: inputs.materialWeight,
             materialCostPerKg: inputs.materialCostPerKg,
+            useMultiFilament: inputs.useMultiFilament,
+            filaments: inputs.filaments,
             printerWattage: inputs.printerWattage,
             electricityRate: inputs.electricityRate,
             depreciationPerHour: inputs.depreciationPerHour,
@@ -403,6 +758,7 @@
             laborCost: inputs.laborCost,
             errorMargin: inputs.errorMargin,
             profitMargin: inputs.profitMargin,
+            discountPercent: inputs.discountPercent,
             useQuantity: inputs.useQuantity,
             pieceQuantity: inputs.useQuantity ? inputs.pieceQuantity : 1,
             includeMercadoLibre: inputs.includeMercadoLibre,
@@ -412,10 +768,12 @@
         });
     }
 
-    // --- Renderizado de resultados y gráfico visual ---
+    // --- Renderizado de resultados, escala mayorista y simulador inverso ---
     function renderResultsPanel(res, inputs) {
         const resultsEl = document.getElementById('results');
         const exportActionsEl = document.getElementById('export-actions');
+        const wholesaleSection = document.getElementById('wholesale-section');
+        const targetSection = document.getElementById('target-price-section');
         const badgeEl = document.getElementById('live-status-badge');
         if (!resultsEl) return;
 
@@ -424,10 +782,12 @@
                 <div class="results-empty">
                     <i class="fas fa-cube d-block"></i>
                     <p class="mb-1 font-weight-bold">Listo para cotizar</p>
-                    <small>Cargá un archivo G-code o ingresá el peso del material para ver el precio y desglose en tiempo real.</small>
+                    <small>Cargá un archivo G-code / .gcode.3mf o ingresá el peso del material para ver el precio y desglose en tiempo real.</small>
                 </div>
             `;
             if (exportActionsEl) exportActionsEl.style.display = 'none';
+            if (wholesaleSection) wholesaleSection.style.display = 'none';
+            if (targetSection) targetSection.style.display = 'none';
             if (badgeEl) {
                 badgeEl.textContent = 'En espera';
                 badgeEl.className = 'badge badge-pill badge-secondary';
@@ -438,6 +798,8 @@
 
         state.lastResult = { res, inputs };
         if (exportActionsEl) exportActionsEl.style.display = 'flex';
+        if (wholesaleSection) wholesaleSection.style.display = 'block';
+        if (targetSection) targetSection.style.display = 'block';
         if (badgeEl) {
             badgeEl.textContent = 'Actualizado';
             badgeEl.className = 'badge badge-pill badge-success';
@@ -460,8 +822,12 @@
             )
             .join('');
 
+        const matLabel = inputs.useMultiFilament
+            ? `Materiales (${inputs.filaments.length} filamentos · ${res.effectiveWeight.toFixed(2)} g)`
+            : `Material (${res.effectiveWeight} g)`;
+
         const rows = [];
-        rows.push(`<tr><td>Material (${inputs.materialWeight} g)</td><td>${fmt(res.totalMaterialCost)}</td></tr>`);
+        rows.push(`<tr><td>${matLabel}</td><td>${fmt(res.totalMaterialCost)}</td></tr>`);
         rows.push(`<tr><td>Electricidad (${escapeHtml(inputs.printTimeStr)})</td><td>${fmt(res.totalElectricityCost)}</td></tr>`);
         if (res.totalDepreciationCost > 0) {
             rows.push(`<tr><td>Amortización / desgaste</td><td>${fmt(res.totalDepreciationCost)}</td></tr>`);
@@ -478,7 +844,9 @@
         if (res.pieceQuantity > 1) {
             rows.push(`<tr><td class="text-muted">Costo por pieza (${res.pieceQuantity} u.)</td><td class="text-muted">${fmt(res.costPerPiece)}</td></tr>`);
         }
-
+        if (res.discountPercent > 0) {
+            rows.push(`<tr class="text-warning"><td>Descuento aplicado (${res.discountPercent}%)</td><td>-${fmt(res.discountAmount)}</td></tr>`);
+        }
         if (res.includeMercadoLibre) {
             rows.push(`<tr><td>Precio base sin ML</td><td>${fmt(res.basePrice)}</td></tr>`);
             if (res.shippingCost > 0) {
@@ -508,6 +876,131 @@
                 </tbody>
             </table>
         `;
+
+        renderWholesaleTiers(res);
+        updateTargetPriceSimulator();
+    }
+
+    function renderWholesaleTiers(res) {
+        const wrap = document.getElementById('wholesale-table-wrap');
+        if (!wrap) return;
+        const fmt = (v) => formatMoney(v, res.currency);
+        const baseUnit = res.unitPriceNoDiscount;
+
+        const rowsHtml = WHOLESALE_TIERS.map((tier) => {
+            const unit = roundFinalPrice(baseUnit * (1 - tier.discount / 100), res.currency);
+            const total = unit * tier.qty;
+            return `
+                <tr class="wholesale-tier-row" data-discount="${tier.discount}" title="Clic para aplicar ${tier.discount}% de descuento">
+                    <td><strong>${tier.qty} u.</strong></td>
+                    <td>${tier.discount > 0 ? `<span class="badge badge-info">-${tier.discount}%</span>` : '<span class="text-muted">Lista</span>'}</td>
+                    <td class="text-right">${fmt(unit)}</td>
+                    <td class="text-right font-weight-bold">${fmt(total)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        wrap.innerHTML = `
+            <table class="wholesale-table">
+                <thead>
+                    <tr>
+                        <th>Cant.</th>
+                        <th>Desc.</th>
+                        <th class="text-right">Unitario</th>
+                        <th class="text-right">Total</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
+        `;
+
+        wrap.querySelectorAll('.wholesale-tier-row').forEach((tr) => {
+            tr.addEventListener('click', () => {
+                const disc = parseFloat(tr.dataset.discount) || 0;
+                const discInput = document.getElementById('discount-percent');
+                if (discInput) {
+                    discInput.value = disc;
+                    updateLivePreview();
+                    showNotification(
+                        disc > 0 ? `Descuento mayorista del ${disc}% aplicado` : 'Precio de lista (0% descuento) aplicado',
+                        'info'
+                    );
+                }
+            });
+        });
+    }
+
+    function updateTargetPriceSimulator() {
+        const inputEl = document.getElementById('target-price-input');
+        const outEl = document.getElementById('target-price-output');
+        const applyBtn = document.getElementById('btn-apply-target-margin');
+        if (!inputEl || !outEl || !applyBtn) return;
+
+        if (!state.lastResult) {
+            outEl.innerHTML = '';
+            applyBtn.disabled = true;
+            return;
+        }
+
+        const val = parseFloat(inputEl.value);
+        if (!Number.isFinite(val) || val <= 0) {
+            outEl.innerHTML = '<small class="text-muted">Escribí un precio de venta para simular tu ganancia real.</small>';
+            applyBtn.disabled = true;
+            return;
+        }
+
+        const { res, inputs } = state.lastResult;
+        const mlComm = Number.isFinite(inputs.mlCommission) ? inputs.mlCommission : 13;
+        const ship = inputs.includeMercadoLibre ? inputs.shippingCost : 0;
+        const sim = simulateTargetPrice({
+            targetPrice: val,
+            totalCost: res.totalCost,
+            mlCommission: mlComm,
+            shippingCost: ship
+        });
+
+        const fmt = (v) => formatMoney(v, res.currency);
+        applyBtn.disabled = false;
+
+        outEl.innerHTML = `
+            <div class="target-result-grid">
+                <div class="target-result-card ${sim.directProfit >= 0 ? 'is-profit' : 'is-loss'}">
+                    <div class="text-muted">Venta Directa</div>
+                    <strong class="${sim.directProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(sim.directProfit)}</strong>
+                    <div class="text-muted">Margen: <strong>${sim.directMarginPct.toFixed(1)}%</strong></div>
+                </div>
+                <div class="target-result-card ${sim.mlProfit >= 0 ? 'is-profit' : 'is-loss'}">
+                    <div class="text-muted">MercadoLibre (${mlComm}%)</div>
+                    <strong class="${sim.mlProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(sim.mlProfit)}</strong>
+                    <div class="text-muted">Margen: <strong>${sim.mlMarginPct.toFixed(1)}%</strong></div>
+                </div>
+            </div>
+        `;
+    }
+
+    function applyTargetPriceMargin() {
+        if (!state.lastResult) return;
+        const val = parseFloat(document.getElementById('target-price-input')?.value);
+        if (!Number.isFinite(val) || val <= 0) return;
+
+        const { res, inputs } = state.lastResult;
+        const sim = simulateTargetPrice({
+            targetPrice: val,
+            totalCost: res.totalCost,
+            mlCommission: inputs.mlCommission,
+            shippingCost: inputs.includeMercadoLibre ? inputs.shippingCost : 0
+        });
+
+        const chosenMargin = inputs.includeMercadoLibre ? sim.mlMarginPct : sim.directMarginPct;
+        if (chosenMargin < 0) {
+            showNotification('Ese precio está por debajo de tu costo total (margen negativo)', 'warning');
+            return;
+        }
+
+        document.getElementById('discount-percent').value = 0;
+        document.getElementById('profit-margin').value = Math.round(chosenMargin * 10) / 10;
+        updateLivePreview();
+        showNotification(`Margen ajustado a ${chosenMargin.toFixed(1)}%`, 'success');
     }
 
     function updateLivePreview() {
@@ -524,7 +1017,7 @@
         }
     }
 
-    // --- Acción principal: Calcular y Guardar ---
+    // --- Guardar en historial ---
     function calculate() {
         const inputs = readFormInputs();
         if (!validateInputs(inputs, true)) return;
@@ -532,13 +1025,17 @@
         const res = computeFromInputs(inputs);
         renderResultsPanel(res, inputs);
 
+        const materialSummary = inputs.useMultiFilament
+            ? Array.from(new Set(inputs.filaments.map((f) => f.type))).join(', ')
+            : state.currentGcode?.materialType || '';
+
         const calculationData = {
             id: `calc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             name: inputs.budgetName || 'Sin nombre',
             date: new Date().toLocaleDateString(),
             currency: res.currency,
             slicer: state.currentGcode?.slicer || '',
-            materialType: state.currentGcode?.materialType || '',
+            materialType: materialSummary,
             materialCost: res.totalMaterialCost,
             electricityCost: res.totalElectricityCost,
             depreciationCost: res.totalDepreciationCost,
@@ -551,11 +1048,15 @@
             netProfit: res.netProfit,
             pieceQuantity: res.pieceQuantity,
             profitMargin: inputs.profitMargin,
+            discountPercent: inputs.discountPercent,
             mercadolibre: res.includeMercadoLibre,
             mlCommission: res.mlCommission,
             shippingCost: res.shippingCost,
             inputs: {
                 budgetName: inputs.budgetName,
+                printerId: inputs.printerId,
+                useMultiFilament: inputs.useMultiFilament,
+                filaments: inputs.filaments,
                 materialCostPerKg: inputs.materialCostPerKg,
                 materialWeight: inputs.materialWeight,
                 printTimeStr: inputs.printTimeStr,
@@ -566,6 +1067,7 @@
                 laborCost: inputs.laborCost,
                 errorMargin: inputs.errorMargin,
                 profitMargin: inputs.profitMargin,
+                discountPercent: inputs.discountPercent,
                 useQuantity: inputs.useQuantity,
                 pieceQuantity: inputs.useQuantity ? inputs.pieceQuantity : 1,
                 includeMercadoLibre: inputs.includeMercadoLibre,
@@ -581,7 +1083,106 @@
         showNotification('Presupuesto guardado en el historial', 'success');
     }
 
-    // --- Procesamiento de G-code y vista previa miniatura + popup ---
+    // --- Carrito / Presupuesto Multipieza ---
+    function addCurrentToCart() {
+        const inputs = readFormInputs();
+        if (!validateInputs(inputs, true)) return;
+        const res = computeFromInputs(inputs);
+        renderResultsPanel(res, inputs);
+
+        const materialSummary = inputs.useMultiFilament
+            ? Array.from(new Set(inputs.filaments.map((f) => f.type))).join(', ')
+            : state.currentGcode?.materialType || '';
+
+        const item = {
+            id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: inputs.budgetName || 'Pieza 3D personalizada',
+            quantity: res.pieceQuantity,
+            unitPrice: res.pricePerPiece,
+            totalPrice: res.totalToCharge,
+            currency: res.currency,
+            material: materialSummary,
+            printTime: inputs.printTimeStr,
+            discountPercent: res.discountPercent,
+            mercadolibre: res.includeMercadoLibre,
+            shippingCost: res.shippingCost,
+            dimensions: state.currentGcode?.dimensions || null,
+            thumbnailDataUrl: state.currentGcode?.thumbnail?.dataUrl || ''
+        };
+
+        state.cart.push(item);
+        saveCartSafe();
+        renderCart();
+        showNotification(`"${item.name}" agregado al pedido multipieza`, 'success');
+    }
+
+    function saveCartSafe() {
+        try {
+            localStorage.setItem('orderCart', JSON.stringify(state.cart));
+        } catch (_) {
+            // Si las miniaturas exceden cuota de localStorage, guardar versión liviana sin thumbnails
+            const slim = state.cart.map((it) => ({ ...it, thumbnailDataUrl: '' }));
+            safeStorageSet('orderCart', JSON.stringify(slim));
+        }
+    }
+
+    function renderCart() {
+        const listEl = document.getElementById('cart-list');
+        const countEl = document.getElementById('cart-count');
+        const clearBtn = document.getElementById('btn-clear-cart');
+        const footerEl = document.getElementById('cart-footer');
+        const totalEl = document.getElementById('cart-total-amount');
+        if (!listEl) return;
+
+        if (countEl) countEl.textContent = String(state.cart.length);
+        if (clearBtn) clearBtn.style.display = state.cart.length > 0 ? 'inline-block' : 'none';
+        if (footerEl) footerEl.style.display = state.cart.length > 0 ? 'block' : 'none';
+
+        if (state.cart.length === 0) {
+            listEl.innerHTML =
+                '<p class="text-muted text-center small mb-0 py-2">Usá <strong>+ Pedido</strong> para combinar varias piezas en un solo presupuesto PDF / WhatsApp.</p>';
+            return;
+        }
+
+        const grandTotal = state.cart.reduce((acc, it) => acc + (Number(it.totalPrice) || 0), 0);
+        const cur = state.cart[0].currency || state.currency;
+        if (totalEl) totalEl.textContent = formatMoney(grandTotal, cur);
+
+        listEl.innerHTML = state.cart
+            .map((item) => {
+                const thumb = item.thumbnailDataUrl
+                    ? `<img src="${item.thumbnailDataUrl}" class="cart-item-thumb" alt="">`
+                    : '';
+                const plural = item.quantity > 1 ? 'piezas' : 'pieza';
+                return `
+                    <div class="cart-item">
+                        ${thumb}
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="font-weight-bold small text-truncate">${escapeHtml(item.name)}</div>
+                            <div class="small text-muted">
+                                ${item.quantity} ${plural}${item.material ? ` · ${escapeHtml(item.material)}` : ''}
+                                ${item.discountPercent > 0 ? ` · -${item.discountPercent}%` : ''}
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-weight-bold small text-success">${formatMoney(item.totalPrice, item.currency)}</div>
+                            <button type="button" class="btn btn-link btn-sm text-danger p-0 btn-remove-cart-item" data-cart-id="${escapeHtml(item.id)}" title="Quitar del pedido">Quitar</button>
+                        </div>
+                    </div>
+                `;
+            })
+            .join('');
+
+        listEl.querySelectorAll('.btn-remove-cart-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.cart = state.cart.filter((it) => it.id !== btn.dataset.cartId);
+                saveCartSafe();
+                renderCart();
+            });
+        });
+    }
+
+    // --- Procesamiento de G-code / .gcode.3mf y vista previa miniatura + popup ---
     async function processGcodeFile(file) {
         if (!global.GcodeParser) {
             throw new Error('No se cargó el módulo GcodeParser');
@@ -598,7 +1199,7 @@
         updateLivePreview();
 
         const weightNote = gcodeInfo.weightEstimated ? ' (peso estimado)' : '';
-        showNotification(`G-code cargado (${gcodeInfo.slicer})${weightNote}`, 'success');
+        showNotification(`Archivo cargado (${gcodeInfo.slicer})${weightNote}`, 'success');
         return gcodeInfo;
     }
 
@@ -608,9 +1209,18 @@
 
         const chips = [];
         chips.push(`<span class="meta-chip"><i class="fas fa-layer-group text-primary"></i>${escapeHtml(info.slicer)}</span>`);
-        if (info.materialType) {
+
+        if (Array.isArray(info.filaments) && info.filaments.length > 0) {
+            info.filaments.forEach((f) => {
+                const dot = f.color
+                    ? `<span class="filament-dot-inline" style="background-color:${escapeHtml(f.color)};"></span>`
+                    : '<i class="fas fa-circle text-info"></i>';
+                chips.push(`<span class="meta-chip">${dot}${escapeHtml(f.type)} ${f.weightG.toFixed(1)} g</span>`);
+            });
+        } else if (info.materialType) {
             chips.push(`<span class="meta-chip"><i class="fas fa-circle text-info"></i>${escapeHtml(info.materialType)}</span>`);
         }
+
         if (info.printTime > 0) {
             chips.push(`<span class="meta-chip"><i class="far fa-clock text-warning"></i>${escapeHtml(formatSecondsToHMS(info.printTime))}</span>`);
         }
@@ -652,14 +1262,10 @@
             <div class="gcode-summary-inner">
                 ${thumbHtml}
                 <div class="flex-grow-1 min-w-0">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="font-weight-bold text-break">
-                                <i class="fas fa-check-circle text-success mr-1"></i>${escapeHtml(info.originalFileName || info.fileName)}
-                            </div>
-                            <small class="text-muted">${escapeHtml(sourceNote)}</small>
-                        </div>
+                    <div class="font-weight-bold text-break">
+                        <i class="fas fa-check-circle text-success mr-1"></i>${escapeHtml(info.originalFileName || info.fileName)}
                     </div>
+                    <small class="text-muted">${escapeHtml(sourceNote)}</small>
                     <div class="gcode-meta-chips">${chips.join('')}</div>
                 </div>
             </div>
@@ -709,12 +1315,6 @@
         document.body.style.overflow = 'hidden';
     }
 
-    function closeGcodePreviewModal() {
-        const modal = document.getElementById('gcode-preview-modal');
-        if (modal) modal.style.display = 'none';
-        document.body.style.overflow = '';
-    }
-
     function populateFormFromGcode(info) {
         if (info.printTime > 0) {
             document.getElementById('print-time').value = formatSecondsToHMS(info.printTime);
@@ -724,6 +1324,33 @@
         }
         if (info.fileName) {
             document.getElementById('budget-name').value = info.fileName;
+        }
+
+        const mfToggle = document.getElementById('multifilament-toggle');
+        if (mfToggle) {
+            if (Array.isArray(info.filaments) && info.filaments.length > 1) {
+                state.multiFilaments = info.filaments.map((f) => ({
+                    id: f.id,
+                    type: f.type || 'PLA',
+                    color: f.color || '#3b82f6',
+                    weightG: f.weightG,
+                    costPerKg: guessPresetCostForType(f.type)
+                }));
+                mfToggle.checked = true;
+                syncMultiFilamentVisibility();
+            } else {
+                mfToggle.checked = false;
+                if (Array.isArray(info.filaments) && info.filaments.length === 1) {
+                    state.multiFilaments = info.filaments.map((f) => ({
+                        id: f.id,
+                        type: f.type || 'PLA',
+                        color: f.color || '#3b82f6',
+                        weightG: f.weightG,
+                        costPerKg: guessPresetCostForType(f.type)
+                    }));
+                }
+                syncMultiFilamentVisibility();
+            }
         }
 
         const quantityToggle = document.getElementById('quantity-toggle');
@@ -740,6 +1367,459 @@
                 quantityInputGroup.style.display = 'none';
                 pieceQuantityInput.value = 1;
             }
+        }
+    }
+
+    // --- Branding ---
+    function applyBrandingToHeader() {
+        const titleEl = document.getElementById('header-brand-title');
+        const subEl = document.getElementById('header-brand-subtitle');
+        const iconEl = document.getElementById('header-brand-icon');
+        if (!titleEl || !subEl || !iconEl) return;
+
+        if (state.branding.name) {
+            titleEl.textContent = state.branding.name;
+            subEl.textContent = 'Calculadora de Costos y Presupuestos 3D';
+        } else {
+            titleEl.textContent = 'Calculadora de Costos 3D';
+            subEl.textContent = 'Presupuestos, análisis de G-code / .3mf y márgenes de venta';
+        }
+
+        if (state.branding.logoDataUrl) {
+            iconEl.innerHTML = `<img src="${state.branding.logoDataUrl}" alt="Logo">`;
+        } else {
+            iconEl.innerHTML = '<i class="fas fa-cube"></i>';
+        }
+    }
+
+    function resizeImageFileToDataUrl(file, maxSize = 180) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                    const w = Math.max(1, Math.round(img.width * scale));
+                    const h = Math.max(1, Math.round(img.height * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = () => reject(new Error('No se pudo leer la imagen'));
+                img.src = e.target.result;
+            };
+            reader.onerror = () => reject(new Error('Error leyendo el archivo'));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // --- Exportar PDF (Individual y Multipieza con Branding) + Copiar / WhatsApp ---
+    function getBrandingFooterLines() {
+        const b = state.branding;
+        const lines = [];
+        if (b.deposit) lines.push(`💳 *Condiciones:* ${b.deposit}`);
+        const days = Math.max(1, parseInt(b.validityDays, 10) || 7);
+        lines.push(`⏳ _Presupuesto válido por ${days} días._`);
+        const contactParts = [b.contact, b.social].filter(Boolean);
+        if (contactParts.length > 0) lines.push(`📲 ${contactParts.join(' · ')}`);
+        return lines;
+    }
+
+    function buildClientSummaryText() {
+        if (!state.lastResult) return '';
+        const { res, inputs } = state.lastResult;
+        const fmt = (v) => formatMoney(v, res.currency);
+        const title = inputs.budgetName || 'Impresión 3D personalizada';
+        const plural = res.pieceQuantity > 1 ? 'piezas' : 'pieza';
+        const headerBrand = state.branding.name ? ` — *${state.branding.name}*` : '';
+
+        const lines = [
+            `🖨️ *Presupuesto de Impresión 3D*${headerBrand}`,
+            `📦 *Trabajo:* ${title}`,
+            `🔢 *Cantidad:* ${res.pieceQuantity} ${plural}`
+        ];
+
+        const matText = inputs.useMultiFilament
+            ? Array.from(new Set(inputs.filaments.map((f) => f.type))).join(', ')
+            : state.currentGcode?.materialType || '';
+        if (matText) lines.push(`🧵 *Material:* ${matText}`);
+
+        if (state.currentGcode?.dimensions && state.currentGcode.dimensions.x > 0) {
+            const d = state.currentGcode.dimensions;
+            lines.push(`📐 *Dimensiones aprox.:* ${d.x.toFixed(0)} × ${d.y.toFixed(0)} × ${d.z.toFixed(0)} mm`);
+        }
+        if (res.pieceQuantity > 1) {
+            lines.push(`💵 *Precio unitario:* ${fmt(res.pricePerPiece)}`);
+        }
+        if (res.discountPercent > 0) {
+            lines.push(`🏷️ *Descuento aplicado:* ${res.discountPercent}%`);
+        }
+        if (res.includeMercadoLibre && res.shippingCost > 0) {
+            lines.push(`🚚 *Incluye envío estimado*`);
+        }
+        lines.push(`✅ *Total a abonar:* ${fmt(res.totalToCharge)}`);
+        lines.push(...getBrandingFooterLines());
+
+        return lines.join('\n');
+    }
+
+    function buildCartSummaryText() {
+        if (state.cart.length === 0) return '';
+        const headerBrand = state.branding.name ? ` — *${state.branding.name}*` : '';
+        const cur = state.cart[0].currency || state.currency;
+        const grandTotal = state.cart.reduce((acc, it) => acc + (Number(it.totalPrice) || 0), 0);
+
+        const lines = [`🖨️ *Presupuesto de Impresión 3D*${headerBrand}`, ''];
+        state.cart.forEach((it, i) => {
+            const plural = it.quantity > 1 ? 'piezas' : 'pieza';
+            const mat = it.material ? ` (${it.material})` : '';
+            const disc = it.discountPercent > 0 ? ` [-${it.discountPercent}%]` : '';
+            lines.push(
+                `${i + 1}. *${it.name}*${mat} — ${it.quantity} ${plural}${disc}: *${formatMoney(it.totalPrice, it.currency)}*`
+            );
+        });
+        lines.push('');
+        lines.push(`✅ *TOTAL DEL PEDIDO:* ${formatMoney(grandTotal, cur)}`);
+        lines.push(...getBrandingFooterLines());
+        return lines.join('\n');
+    }
+
+    async function copyTextToClipboard(text, successMsg) {
+        if (!text) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            showNotification(successMsg, 'success');
+        } catch (_) {
+            showNotification('No se pudo copiar al portapapeles', 'danger');
+        }
+    }
+
+    function openWhatsAppWithText(text) {
+        if (!text) return;
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function drawPdfBrandHeader(doc, pageW, margin) {
+        const b = state.branding;
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, pageW, 38, 'F');
+
+        let textX = margin;
+        if (b.logoDataUrl) {
+            try {
+                doc.addImage(b.logoDataUrl, 'PNG', margin, 7, 24, 24, undefined, 'FAST');
+                textX = margin + 30;
+            } catch (_) {}
+        }
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(17);
+        doc.setFont(undefined, 'bold');
+        doc.text(b.name ? b.name.toUpperCase() : 'PRESUPUESTO DE IMPRESION 3D', textX, 16);
+
+        doc.setFontSize(9.5);
+        doc.setFont(undefined, 'normal');
+        const subLine = b.name
+            ? `Presupuesto de Impresion 3D · Fecha: ${new Date().toLocaleDateString()}`
+            : `Fecha: ${new Date().toLocaleDateString()}`;
+        doc.text(subLine, textX, 23);
+
+        const contactLine = [b.contact, b.social].filter(Boolean).join('  |  ');
+        if (contactLine) {
+            doc.setTextColor(148, 163, 184);
+            doc.text(contactLine, textX, 30);
+        }
+    }
+
+    function drawPdfBrandFooter(doc, margin) {
+        const b = state.branding;
+        const days = Math.max(1, parseInt(b.validityDays, 10) || 7);
+        doc.setFont(undefined, 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        let fy = 268;
+        if (b.deposit) {
+            doc.text(`Condiciones de pago: ${b.deposit}`, margin, fy);
+            fy += 5.5;
+        }
+        const notes = b.notes ? ` · ${b.notes}` : '';
+        doc.text(`Presupuesto valido por ${days} dias${notes}`, margin, fy);
+    }
+
+    function exportClientPDF() {
+        if (!state.lastResult) return;
+        if (!global.jspdf || !global.jspdf.jsPDF) {
+            showNotification('La librería jsPDF no está disponible', 'danger');
+            return;
+        }
+
+        const { res, inputs } = state.lastResult;
+        const fmt = (v) => formatMoney(v, res.currency);
+        const { jsPDF } = global.jspdf;
+        const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+        const pageW = doc.internal.pageSize.getWidth();
+        const margin = 18;
+        drawPdfBrandHeader(doc, pageW, margin);
+
+        let y = 50;
+        const hasThumb = Boolean(state.currentGcode?.thumbnail?.dataUrl);
+        const textColMaxW = hasThumb ? pageW - margin * 2 - 58 : pageW - margin * 2;
+
+        if (hasThumb) {
+            try {
+                const dataUrl = state.currentGcode.thumbnail.dataUrl;
+                const imgFormat = dataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
+                doc.setDrawColor(203, 213, 225);
+                doc.setFillColor(15, 23, 42);
+                doc.roundedRect(pageW - margin - 52, y - 4, 52, 52, 3, 3, 'FD');
+                doc.addImage(dataUrl, imgFormat, pageW - margin - 50, y - 2, 48, 48, undefined, 'FAST');
+            } catch (_) {}
+        }
+
+        doc.setFontSize(10);
+        doc.setTextColor(100, 116, 139);
+        doc.text('TRABAJO / PIEZA', margin, y);
+        y += 7;
+
+        doc.setFontSize(15);
+        doc.setTextColor(15, 23, 42);
+        doc.setFont(undefined, 'bold');
+        const budgetTitle = inputs.budgetName || 'Impresión 3D personalizada';
+        const wrappedTitle = doc.splitTextToSize(budgetTitle, textColMaxW);
+        doc.text(wrappedTitle, margin, y);
+        y += wrappedTitle.length * 6.5 + 4;
+
+        doc.setFontSize(11);
+        doc.setFont(undefined, 'normal');
+        const plural = res.pieceQuantity > 1 ? 'piezas' : 'pieza';
+        doc.text(`Cantidad: ${res.pieceQuantity} ${plural}`, margin, y);
+        y += 6.5;
+
+        const matText = inputs.useMultiFilament
+            ? Array.from(new Set(inputs.filaments.map((f) => f.type))).join(', ')
+            : state.currentGcode?.materialType || '';
+        if (matText) {
+            doc.text(`Material: ${matText}`, margin, y);
+            y += 6.5;
+        }
+        if (state.currentGcode?.dimensions && state.currentGcode.dimensions.x > 0) {
+            const d = state.currentGcode.dimensions;
+            doc.text(`Dimensiones aprox.: ${d.x.toFixed(1)} x ${d.y.toFixed(1)} x ${d.z.toFixed(1)} mm`, margin, y);
+            y += 6.5;
+        }
+        if (inputs.printTimeStr && inputs.printTimeStr !== '00:00:00') {
+            doc.text(`Tiempo estimado de fabricacion: ${inputs.printTimeStr}`, margin, y);
+            y += 6.5;
+        }
+
+        y = Math.max(y + 10, hasThumb ? 110 : y + 10);
+
+        const boxH = 34 + (res.pieceQuantity > 1 ? 9 : 0) + (res.discountPercent > 0 ? 7 : 0);
+        doc.setFillColor(241, 245, 249);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(margin, y, pageW - margin * 2, boxH, 3, 3, 'FD');
+
+        let boxY = y + 11;
+        doc.setFontSize(11);
+        doc.setTextColor(51, 65, 85);
+        if (res.pieceQuantity > 1) {
+            doc.text('Precio por unidad:', margin + 8, boxY);
+            doc.setFont(undefined, 'bold');
+            doc.text(fmt(res.pricePerPiece), pageW - margin - 8, boxY, { align: 'right' });
+            doc.setFont(undefined, 'normal');
+            boxY += 9;
+        }
+        if (res.discountPercent > 0) {
+            doc.setFontSize(10);
+            doc.text(`* Incluye descuento comercial del ${res.discountPercent}%`, margin + 8, boxY);
+            boxY += 7;
+        }
+        if (res.includeMercadoLibre && res.shippingCost > 0) {
+            doc.setFontSize(10);
+            doc.text('* Incluye costos de envio y publicacion', margin + 8, boxY);
+            boxY += 6;
+        }
+
+        doc.setFontSize(14);
+        doc.setTextColor(5, 150, 105);
+        doc.setFont(undefined, 'bold');
+        doc.text('TOTAL A ABONAR:', margin + 8, boxY + 4);
+        doc.text(fmt(res.totalToCharge), pageW - margin - 8, boxY + 4, { align: 'right' });
+
+        drawPdfBrandFooter(doc, margin);
+
+        const safeFile =
+            budgetTitle.toLowerCase().replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'presupuesto';
+        doc.save(`presupuesto_${safeFile}.pdf`);
+        showNotification('PDF de presupuesto descargado', 'success');
+    }
+
+    function exportCartPDF() {
+        if (state.cart.length === 0) return;
+        if (!global.jspdf || !global.jspdf.jsPDF) {
+            showNotification('La librería jsPDF no está disponible', 'danger');
+            return;
+        }
+
+        const { jsPDF } = global.jspdf;
+        const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+        const pageW = doc.internal.pageSize.getWidth();
+        const margin = 18;
+
+        drawPdfBrandHeader(doc, pageW, margin);
+
+        let y = 50;
+        doc.setFontSize(12);
+        doc.setTextColor(15, 23, 42);
+        doc.setFont(undefined, 'bold');
+        doc.text('DETALLE DEL PEDIDO', margin, y);
+        y += 8;
+
+        // Cabecera de tabla
+        doc.setFillColor(241, 245, 249);
+        doc.rect(margin, y - 5, pageW - margin * 2, 8, 'F');
+        doc.setFontSize(9.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text('Pieza / Descripcion', margin + 3, y);
+        doc.text('Cant.', pageW - margin - 62, y, { align: 'right' });
+        doc.text('Unitario', pageW - margin - 34, y, { align: 'right' });
+        doc.text('Subtotal', pageW - margin - 3, y, { align: 'right' });
+        y += 8;
+
+        doc.setFont(undefined, 'normal');
+        doc.setTextColor(15, 23, 42);
+
+        state.cart.forEach((item) => {
+            if (y > 240) {
+                doc.addPage();
+                y = 24;
+            }
+            const desc = item.material ? `${item.name} (${item.material})` : item.name;
+            const lines = doc.splitTextToSize(desc, pageW - margin * 2 - 75);
+            doc.text(lines, margin + 3, y);
+            doc.text(String(item.quantity), pageW - margin - 62, y, { align: 'right' });
+            doc.text(formatMoney(item.unitPrice, item.currency), pageW - margin - 34, y, { align: 'right' });
+            doc.setFont(undefined, 'bold');
+            doc.text(formatMoney(item.totalPrice, item.currency), pageW - margin - 3, y, { align: 'right' });
+            doc.setFont(undefined, 'normal');
+
+            const rowH = Math.max(7, lines.length * 5.2 + 2.5);
+            doc.setDrawColor(226, 232, 240);
+            doc.line(margin, y + rowH - 3.5, pageW - margin, y + rowH - 3.5);
+            y += rowH;
+        });
+
+        y += 6;
+        const cur = state.cart[0].currency || state.currency;
+        const grandTotal = state.cart.reduce((acc, it) => acc + (Number(it.totalPrice) || 0), 0);
+
+        doc.setFillColor(236, 253, 245);
+        doc.setDrawColor(167, 243, 208);
+        doc.roundedRect(margin, y, pageW - margin * 2, 16, 3, 3, 'FD');
+        doc.setFontSize(13);
+        doc.setTextColor(5, 150, 105);
+        doc.setFont(undefined, 'bold');
+        doc.text('TOTAL DEL PEDIDO:', margin + 6, y + 10.5);
+        doc.text(formatMoney(grandTotal, cur), pageW - margin - 6, y + 10.5, { align: 'right' });
+
+        drawPdfBrandFooter(doc, margin);
+        doc.save(`presupuesto_pedido_${new Date().toISOString().slice(0, 10)}.pdf`);
+        showNotification('PDF del pedido multipieza descargado', 'success');
+    }
+
+    // --- Backup y Restauración JSON ---
+    function exportBackupJSON() {
+        const payload = {
+            app: 'Calculadora3D',
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            currency: state.currency,
+            theme: state.theme,
+            selectedPrinterId: state.selectedPrinterId,
+            presets: state.presets,
+            printers: state.printers,
+            branding: state.branding,
+            cart: state.cart,
+            savedCalculations: state.savedCalculations
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `calculadora3d_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showNotification('Backup JSON descargado correctamente', 'success');
+    }
+
+    async function importBackupJSON(file) {
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            if (!data || typeof data !== 'object' || (!Array.isArray(data.presets) && !Array.isArray(data.savedCalculations) && !Array.isArray(data.printers))) {
+                throw new Error('El archivo no parece un backup válido de Calculadora 3D');
+            }
+
+            if (Array.isArray(data.presets) && data.presets.length > 0) {
+                state.presets = data.presets;
+                safeStorageSet('materialPresets', JSON.stringify(state.presets));
+            }
+            if (Array.isArray(data.printers) && data.printers.length > 0) {
+                state.printers = data.printers;
+                safeStorageSet('printerProfiles', JSON.stringify(state.printers));
+            }
+            if (data.selectedPrinterId) {
+                state.selectedPrinterId = data.selectedPrinterId;
+                safeStorageSet('selectedPrinterId', state.selectedPrinterId);
+            }
+            if (data.branding && typeof data.branding === 'object') {
+                state.branding = { ...DEFAULT_BRANDING, ...data.branding };
+                safeStorageSet('businessBranding', JSON.stringify(state.branding));
+            }
+            if (Array.isArray(data.savedCalculations)) {
+                state.savedCalculations = data.savedCalculations;
+                safeStorageSet('savedCalculations', JSON.stringify(state.savedCalculations));
+            }
+            if (Array.isArray(data.cart)) {
+                state.cart = data.cart;
+                saveCartSafe();
+            }
+            if (data.currency && CURRENCIES[data.currency]) {
+                setCurrency(data.currency);
+            }
+            if (data.theme) {
+                applyTheme(data.theme);
+            }
+
+            applyBrandingToHeader();
+            renderPrinterSelector();
+            renderPresetButtons();
+            renderCart();
+            displaySavedCalculations();
+            updateLivePreview();
+            closeAllModals();
+            showNotification('Backup restaurado correctamente', 'success');
+        } catch (err) {
+            showNotification(`Error al importar backup: ${err.message}`, 'danger');
         }
     }
 
@@ -772,27 +1852,10 @@
 
         state.activePresetId = preset.id;
         document.getElementById('material-cost').value = preset.cost;
-        document.getElementById('printer-wattage').value = preset.printerWattage;
         document.getElementById('error-margin').value = preset.errorMargin;
         renderPresetButtons();
         updateLivePreview();
         showNotification(`Preset de ${preset.name} cargado`, 'success');
-    }
-
-    function openPresetsModal() {
-        state.draftPresets = state.presets.map((p) => ({ ...p }));
-        renderPresetsEditorRows();
-        const modal = document.getElementById('presets-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            document.body.style.overflow = 'hidden';
-        }
-    }
-
-    function closePresetsModal() {
-        const modal = document.getElementById('presets-modal');
-        if (modal) modal.style.display = 'none';
-        document.body.style.overflow = '';
     }
 
     function renderPresetsEditorRows() {
@@ -813,11 +1876,11 @@
             .map(
                 (p, idx) => `
                 <div class="preset-editor-row" data-idx="${idx}">
-                    <input type="text" class="form-control form-control-sm preset-edit-name" value="${escapeHtml(p.name)}" aria-label="Nombre">
-                    <input type="number" class="form-control form-control-sm preset-edit-cost" value="${p.cost}" min="0" step="any" aria-label="Costo por kg">
-                    <input type="number" class="form-control form-control-sm preset-edit-watts" value="${p.printerWattage}" min="0" step="any" aria-label="Watts">
-                    <input type="number" class="form-control form-control-sm preset-edit-error" value="${p.errorMargin}" min="0" step="any" aria-label="Margen de error">
-                    <button type="button" class="btn btn-sm btn-outline-danger preset-delete-btn" data-idx="${idx}" title="Eliminar preset" ${state.draftPresets.length <= 1 ? 'disabled' : ''}>
+                    <input type="text" class="form-control form-control-sm preset-edit-name" value="${escapeHtml(p.name)}">
+                    <input type="number" class="form-control form-control-sm preset-edit-cost" value="${p.cost}" min="0" step="any">
+                    <input type="number" class="form-control form-control-sm preset-edit-watts" value="${p.printerWattage}" min="0" step="any">
+                    <input type="number" class="form-control form-control-sm preset-edit-error" value="${p.errorMargin}" min="0" step="any">
+                    <button type="button" class="btn btn-sm btn-outline-danger preset-delete-btn" data-idx="${idx}" ${state.draftPresets.length <= 1 ? 'disabled' : ''}>
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -842,212 +1905,97 @@
     function syncDraftPresetsFromDOM() {
         const listEl = document.getElementById('presets-editor-list');
         if (!listEl) return;
-
         const updated = [];
         listEl.querySelectorAll('.preset-editor-row[data-idx]').forEach((row, idx) => {
-            const original = state.draftPresets[idx] || { id: `custom-${Date.now()}-${idx}` };
-            const name = row.querySelector('.preset-edit-name').value.trim() || original.name;
-            const cost = Math.max(0, parseFloat(row.querySelector('.preset-edit-cost').value) || 0);
-            const watts = Math.max(0, parseFloat(row.querySelector('.preset-edit-watts').value) || 0);
-            const err = Math.max(0, parseFloat(row.querySelector('.preset-edit-error').value) || 0);
+            const orig = state.draftPresets[idx] || { id: `custom-${Date.now()}-${idx}` };
             updated.push({
-                id: original.id,
-                name,
-                cost,
-                printerWattage: watts,
-                errorMargin: err
+                id: orig.id,
+                name: row.querySelector('.preset-edit-name').value.trim() || orig.name,
+                cost: Math.max(0, parseFloat(row.querySelector('.preset-edit-cost').value) || 0),
+                printerWattage: Math.max(0, parseFloat(row.querySelector('.preset-edit-watts').value) || 0),
+                errorMargin: Math.max(0, parseFloat(row.querySelector('.preset-edit-error').value) || 0)
             });
         });
         state.draftPresets = updated;
     }
 
-    // --- Exportar PDF (Cliente), Copiar y WhatsApp ---
-    function buildClientSummaryText() {
-        if (!state.lastResult) return '';
-        const { res, inputs } = state.lastResult;
-        const fmt = (v) => formatMoney(v, res.currency);
-        const title = inputs.budgetName || 'Impresión 3D personalizada';
-        const plural = res.pieceQuantity > 1 ? 'piezas' : 'pieza';
+    // --- Editor de Impresoras ---
+    function renderPrintersEditorRows() {
+        const listEl = document.getElementById('printers-editor-list');
+        if (!listEl) return;
 
-        const lines = [
-            `🖨️ *Presupuesto de Impresión 3D*`,
-            `📦 *Trabajo:* ${title}`,
-            `🔢 *Cantidad:* ${res.pieceQuantity} ${plural}`
-        ];
+        const header = `
+            <div class="printer-editor-row preset-editor-header">
+                <span>Impresora</span>
+                <span>Watts</span>
+                <span>Precio</span>
+                <span>Vida (h)</span>
+                <span>Amort./h</span>
+                <span></span>
+            </div>
+        `;
 
-        if (state.currentGcode?.materialType) {
-            lines.push(`🧵 *Material:* ${state.currentGcode.materialType}`);
-        }
-        if (state.currentGcode?.dimensions && state.currentGcode.dimensions.x > 0) {
-            const d = state.currentGcode.dimensions;
-            lines.push(`📐 *Dimensiones aprox.:* ${d.x.toFixed(0)} × ${d.y.toFixed(0)} × ${d.z.toFixed(0)} mm`);
-        }
-        if (res.pieceQuantity > 1) {
-            lines.push(`💵 *Precio unitario:* ${fmt(res.pricePerPiece)}`);
-        }
-        if (res.includeMercadoLibre && res.shippingCost > 0) {
-            lines.push(`🚚 *Incluye envío estimado*`);
-        }
-        lines.push(`✅ *Total a abonar:* ${fmt(res.totalToCharge)}`);
-        lines.push(`_Presupuesto válido por 7 días._`);
+        const rows = state.draftPrinters
+            .map((p, idx) => {
+                const dep = getPrinterDepreciationPerHour(p);
+                return `
+                    <div class="printer-editor-row" data-pidx="${idx}">
+                        <input type="text" class="form-control form-control-sm pr-edit-name" value="${escapeHtml(p.name)}">
+                        <input type="number" class="form-control form-control-sm pr-edit-watts" value="${p.watts}" min="0" step="any">
+                        <input type="number" class="form-control form-control-sm pr-edit-price" value="${p.price}" min="0" step="any">
+                        <input type="number" class="form-control form-control-sm pr-edit-hours" value="${p.lifespanHours}" min="1" step="any">
+                        <small class="text-success font-weight-bold pr-edit-dep text-nowrap">${formatMoney(dep)}</small>
+                        <button type="button" class="btn btn-sm btn-outline-danger pr-delete-btn" data-pidx="${idx}" ${state.draftPrinters.length <= 1 ? 'disabled' : ''}>
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+            })
+            .join('');
 
-        return lines.join('\n');
+        listEl.innerHTML = header + rows;
+
+        listEl.querySelectorAll('.printer-editor-row[data-pidx]').forEach((row) => {
+            const updateDepLabel = () => {
+                const price = Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0);
+                const hrs = Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 1);
+                row.querySelector('.pr-edit-dep').textContent = formatMoney(price / hrs);
+            };
+            row.querySelector('.pr-edit-price').addEventListener('input', updateDepLabel);
+            row.querySelector('.pr-edit-hours').addEventListener('input', updateDepLabel);
+        });
+
+        listEl.querySelectorAll('.pr-delete-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                syncDraftPrintersFromDOM();
+                const idx = parseInt(btn.dataset.pidx, 10);
+                if (state.draftPrinters.length > 1) {
+                    state.draftPrinters.splice(idx, 1);
+                    renderPrintersEditorRows();
+                }
+            });
+        });
     }
 
-    async function copyClientSummary() {
-        const text = buildClientSummaryText();
-        if (!text) return;
-
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(text);
-            } else {
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                ta.remove();
-            }
-            showNotification('Resumen copiado al portapapeles', 'success');
-        } catch (_) {
-            showNotification('No se pudo copiar al portapapeles', 'danger');
-        }
+    function syncDraftPrintersFromDOM() {
+        const listEl = document.getElementById('printers-editor-list');
+        if (!listEl) return;
+        const updated = [];
+        listEl.querySelectorAll('.printer-editor-row[data-pidx]').forEach((row, idx) => {
+            const orig = state.draftPrinters[idx] || { id: `printer-${Date.now()}-${idx}`, notes: '' };
+            updated.push({
+                id: orig.id,
+                name: row.querySelector('.pr-edit-name').value.trim() || orig.name,
+                watts: Math.max(0, parseFloat(row.querySelector('.pr-edit-watts').value) || 0),
+                price: Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0),
+                lifespanHours: Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3000),
+                notes: orig.notes || ''
+            });
+        });
+        state.draftPrinters = updated;
     }
 
-    function shareOnWhatsApp() {
-        const text = buildClientSummaryText();
-        if (!text) return;
-        const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-        window.open(url, '_blank', 'noopener,noreferrer');
-    }
-
-    function exportClientPDF() {
-        if (!state.lastResult) return;
-        if (!global.jspdf || !global.jspdf.jsPDF) {
-            showNotification('La librería jsPDF no está disponible', 'danger');
-            return;
-        }
-
-        const { res, inputs } = state.lastResult;
-        const fmt = (v) => formatMoney(v, res.currency);
-        const { jsPDF } = global.jspdf;
-        const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-
-        const pageW = doc.internal.pageSize.getWidth();
-        const margin = 18;
-        let y = 20;
-
-        // Banda de encabezado
-        doc.setFillColor(15, 23, 42);
-        doc.rect(0, 0, pageW, 34, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(18);
-        doc.setFont(undefined, 'bold');
-        doc.text('PRESUPUESTO DE IMPRESION 3D', margin, 17);
-        doc.setFontSize(10);
-        doc.setFont(undefined, 'normal');
-        doc.text(`Fecha: ${new Date().toLocaleDateString()}`, margin, 25);
-
-        y = 46;
-        doc.setTextColor(15, 23, 42);
-
-        // Miniatura si hay G-code cargado con imagen
-        const hasThumb = Boolean(state.currentGcode && state.currentGcode.thumbnail && state.currentGcode.thumbnail.dataUrl);
-        const textColMaxW = hasThumb ? pageW - margin * 2 - 58 : pageW - margin * 2;
-
-        if (hasThumb) {
-            try {
-                const dataUrl = state.currentGcode.thumbnail.dataUrl;
-                const imgFormat = dataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-                doc.setDrawColor(203, 213, 225);
-                doc.setFillColor(15, 23, 42);
-                doc.roundedRect(pageW - margin - 52, y - 4, 52, 52, 3, 3, 'FD');
-                doc.addImage(dataUrl, imgFormat, pageW - margin - 50, y - 2, 48, 48, undefined, 'FAST');
-            } catch (_) {}
-        }
-
-        // Datos del trabajo
-        doc.setFontSize(11);
-        doc.setTextColor(100, 116, 139);
-        doc.text('TRABAJO / PIEZA', margin, y);
-        y += 7;
-
-        doc.setFontSize(15);
-        doc.setTextColor(15, 23, 42);
-        doc.setFont(undefined, 'bold');
-        const budgetTitle = inputs.budgetName || 'Impresión 3D personalizada';
-        const wrappedTitle = doc.splitTextToSize(budgetTitle, textColMaxW);
-        doc.text(wrappedTitle, margin, y);
-        y += wrappedTitle.length * 6.5 + 4;
-
-        doc.setFontSize(11);
-        doc.setFont(undefined, 'normal');
-        const plural = res.pieceQuantity > 1 ? 'piezas' : 'pieza';
-        doc.text(`Cantidad: ${res.pieceQuantity} ${plural}`, margin, y);
-        y += 6.5;
-
-        if (state.currentGcode?.materialType) {
-            doc.text(`Material: ${state.currentGcode.materialType}`, margin, y);
-            y += 6.5;
-        }
-        if (state.currentGcode?.dimensions && state.currentGcode.dimensions.x > 0) {
-            const d = state.currentGcode.dimensions;
-            doc.text(`Dimensiones aprox.: ${d.x.toFixed(1)} x ${d.y.toFixed(1)} x ${d.z.toFixed(1)} mm`, margin, y);
-            y += 6.5;
-        }
-        if (inputs.printTimeStr && inputs.printTimeStr !== '00:00:00') {
-            doc.text(`Tiempo estimado de fabricacion: ${inputs.printTimeStr}`, margin, y);
-            y += 6.5;
-        }
-
-        y = Math.max(y + 10, hasThumb ? 106 : y + 10);
-
-        // Caja de resumen de precio para cliente (sin exponer margen ni costo interno)
-        doc.setFillColor(241, 245, 249);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(margin, y, pageW - margin * 2, res.pieceQuantity > 1 ? 42 : 32, 3, 3, 'FD');
-
-        let boxY = y + 11;
-        doc.setFontSize(11);
-        doc.setTextColor(51, 65, 85);
-        if (res.pieceQuantity > 1) {
-            doc.text('Precio por unidad:', margin + 8, boxY);
-            doc.setFont(undefined, 'bold');
-            doc.text(fmt(res.pricePerPiece), pageW - margin - 8, boxY, { align: 'right' });
-            doc.setFont(undefined, 'normal');
-            boxY += 10;
-        }
-
-        if (res.includeMercadoLibre && res.shippingCost > 0) {
-            doc.setFontSize(10);
-            doc.text('* Incluye costos de envio y publicacion', margin + 8, boxY - 2);
-            boxY += 6;
-        }
-
-        doc.setFontSize(14);
-        doc.setTextColor(5, 150, 105);
-        doc.setFont(undefined, 'bold');
-        doc.text('TOTAL A ABONAR:', margin + 8, boxY + 3);
-        doc.text(fmt(res.totalToCharge), pageW - margin - 8, boxY + 3, { align: 'right' });
-
-        // Pie de página
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(9);
-        doc.setTextColor(148, 163, 184);
-        doc.text('Presupuesto valido por 7 dias. Los tiempos de entrega se confirman al aprobar el pedido.', margin, 280);
-
-        const safeFile = budgetTitle
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/gi, '_')
-            .replace(/^_|_$/g, '') || 'presupuesto';
-        doc.save(`presupuesto_${safeFile}.pdf`);
-        showNotification('PDF de presupuesto descargado', 'success');
-    }
-
-    // --- Historial: buscar, cargar, eliminar, limpiar ---
+    // --- Historial ---
     function displaySavedCalculations() {
         const calculationsList = document.getElementById('calculations-list');
         const countBadge = document.getElementById('history-count');
@@ -1062,7 +2010,8 @@
         if (searchGroup) searchGroup.style.display = totalCount > 0 ? 'flex' : 'none';
 
         if (totalCount === 0) {
-            calculationsList.innerHTML = '<p class="text-muted text-center small mb-0 py-3">Todavía no guardaste presupuestos.</p>';
+            calculationsList.innerHTML =
+                '<p class="text-muted text-center small mb-0 py-3">Todavía no guardaste presupuestos.</p>';
             return;
         }
 
@@ -1077,7 +2026,8 @@
             });
 
         if (filtered.length === 0) {
-            calculationsList.innerHTML = '<p class="text-muted text-center small mb-0 py-3">No hay resultados para esa búsqueda.</p>';
+            calculationsList.innerHTML =
+                '<p class="text-muted text-center small mb-0 py-3">No hay resultados para esa búsqueda.</p>';
             return;
         }
 
@@ -1100,6 +2050,7 @@
                             <strong class="text-success">${formatMoney(totalCharge, cur)}</strong>
                             <small class="text-muted">
                                 ${qty} ${qty > 1 ? 'piezas' : 'pieza'} · Margen ${escapeHtml(calc.profitMargin ?? 0)}%
+                                ${calc.discountPercent > 0 ? ` · -${calc.discountPercent}%` : ''}
                                 ${calc.mercadolibre ? ' · <span class="text-info">ML</span>' : ''}
                             </small>
                         </div>
@@ -1134,8 +2085,10 @@
         if (!calc || !calc.inputs) return;
 
         const inp = calc.inputs;
-        if (inp.currency && CURRENCIES[inp.currency]) {
-            setCurrency(inp.currency);
+        if (inp.currency && CURRENCIES[inp.currency]) setCurrency(inp.currency);
+        if (inp.printerId && state.printers.some((p) => p.id === inp.printerId)) {
+            state.selectedPrinterId = inp.printerId;
+            renderPrinterSelector();
         }
 
         document.getElementById('budget-name').value = inp.budgetName || '';
@@ -1149,6 +2102,14 @@
         document.getElementById('labor-cost').value = inp.laborCost ?? 0;
         document.getElementById('error-margin').value = inp.errorMargin ?? 5;
         document.getElementById('profit-margin').value = inp.profitMargin ?? 400;
+        document.getElementById('discount-percent').value = inp.discountPercent ?? 0;
+
+        const mfToggle = document.getElementById('multifilament-toggle');
+        if (mfToggle) {
+            mfToggle.checked = Boolean(inp.useMultiFilament && Array.isArray(inp.filaments) && inp.filaments.length > 0);
+            if (mfToggle.checked) state.multiFilaments = inp.filaments.map((f) => ({ ...f }));
+            syncMultiFilamentVisibility();
+        }
 
         const qtyToggle = document.getElementById('quantity-toggle');
         const qtyGroup = document.getElementById('quantity-input-group');
@@ -1175,7 +2136,7 @@
         showNotification('Cálculo eliminado del historial', 'info');
     }
 
-    // --- Moneda, tema, utilidades UI ---
+    // --- Moneda, tema, modales y notificaciones ---
     function setCurrency(code) {
         if (!CURRENCIES[code]) return;
         state.currency = code;
@@ -1189,6 +2150,8 @@
             el.textContent = symbol;
         });
 
+        renderPrinterSelector();
+        renderCart();
         updateLivePreview();
     }
 
@@ -1203,15 +2166,27 @@
         if (themeSwitcher) themeSwitcher.checked = state.theme === 'light';
 
         const label = document.querySelector('label[for="theme-switcher"]');
-        if (label) {
-            label.textContent = state.theme === 'light' ? 'Modo Oscuro' : 'Modo Claro';
+        if (label) label.textContent = state.theme === 'light' ? 'Modo Oscuro' : 'Modo Claro';
+    }
+
+    function openModal(id) {
+        const modal = document.getElementById(id);
+        if (modal) {
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
         }
     }
 
-    function clearValidationErrors() {
-        document.querySelectorAll('#cost-calculator .is-invalid').forEach((el) => {
-            el.classList.remove('is-invalid');
+    function closeAllModals() {
+        ['gcode-preview-modal', 'presets-modal', 'printers-modal', 'branding-modal', 'backup-modal'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
         });
+        document.body.style.overflow = '';
+    }
+
+    function clearValidationErrors() {
+        document.querySelectorAll('#cost-calculator .is-invalid').forEach((el) => el.classList.remove('is-invalid'));
     }
 
     function markInvalid(id, message) {
@@ -1239,7 +2214,22 @@
         setTimeout(() => notification.remove(), 3500);
     }
 
-    // --- Inicialización del DOM ---
+    // --- Registro PWA (Service Worker + prompt de instalación) ---
+    function initPWA() {
+        if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            state.deferredInstallPrompt = e;
+            const installBtn = document.getElementById('btn-install-pwa');
+            if (installBtn) installBtn.style.display = 'inline-block';
+        });
+    }
+
+    // --- Inicialización DOM ---
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof $ !== 'undefined') {
@@ -1248,40 +2238,55 @@
                 });
             }
 
-            // Aplicar tema, moneda, Paulo y presets guardados
+            initPWA();
             applyTheme(state.theme);
+            applyBrandingToHeader();
             setCurrency(state.currency);
             renderPresetButtons();
+            applyPrinterProfile(state.selectedPrinterId, true);
+            renderCart();
             displaySavedCalculations();
             updateLivePreview();
 
-            // Selector de moneda
-            const currencySelector = document.getElementById('currency-selector');
-            if (currencySelector) {
-                currencySelector.addEventListener('change', (e) => setCurrency(e.target.value));
-            }
+            // Selector de moneda y tema
+            document.getElementById('currency-selector')?.addEventListener('change', (e) => setCurrency(e.target.value));
+            document.getElementById('theme-switcher')?.addEventListener('change', (e) => {
+                applyTheme(e.target.checked ? 'light' : 'dark');
+            });
 
-            // Switch de tema
-            const themeSwitcher = document.getElementById('theme-switcher');
-            if (themeSwitcher) {
-                themeSwitcher.addEventListener('change', () => {
-                    applyTheme(themeSwitcher.checked ? 'light' : 'dark');
+            // Perfil de impresora
+            document.getElementById('printer-profile')?.addEventListener('change', (e) => {
+                applyPrinterProfile(e.target.value, false);
+            });
+
+            // Multi-filamento / AMS
+            document.getElementById('multifilament-toggle')?.addEventListener('change', syncMultiFilamentVisibility);
+            document.getElementById('btn-add-filament-row')?.addEventListener('click', () => {
+                const palette = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
+                const nextColor = palette[state.multiFilaments.length % palette.length];
+                state.multiFilaments.push({
+                    id: String(state.multiFilaments.length + 1),
+                    type: 'PLA',
+                    color: nextColor,
+                    weightG: 0,
+                    costPerKg: guessPresetCostForType('PLA')
                 });
-            }
+                renderMultiFilamentRows();
+                updateLivePreview();
+            });
 
-            // Toggle de cantidad
-            const quantityToggle = document.getElementById('quantity-toggle');
-            const quantityInputGroup = document.getElementById('quantity-input-group');
-            if (quantityToggle && quantityInputGroup) {
+            // Cantidad y MercadoLibre
+            const qtyToggle = document.getElementById('quantity-toggle');
+            const qtyGroup = document.getElementById('quantity-input-group');
+            if (qtyToggle && qtyGroup) {
                 const syncQty = () => {
-                    quantityInputGroup.style.display = quantityToggle.checked ? 'block' : 'none';
+                    qtyGroup.style.display = qtyToggle.checked ? 'block' : 'none';
                     updateLivePreview();
                 };
                 syncQty();
-                quantityToggle.addEventListener('change', syncQty);
+                qtyToggle.addEventListener('change', syncQty);
             }
 
-            // Toggle de MercadoLibre
             const mlToggle = document.getElementById('ml-toggle');
             const mlOptions = document.getElementById('ml-options');
             if (mlToggle && mlOptions) {
@@ -1293,7 +2298,7 @@
                 mlToggle.addEventListener('change', syncMl);
             }
 
-            // Actualización en tiempo real al escribir en el formulario
+            // Cálculo en vivo en todos los inputs
             document.querySelectorAll('#cost-calculator input').forEach((input) => {
                 input.addEventListener('input', () => {
                     input.classList.remove('is-invalid');
@@ -1301,22 +2306,37 @@
                 });
             });
 
-            // Botones de exportación
-            const btnPdf = document.getElementById('btn-export-pdf');
-            if (btnPdf) btnPdf.addEventListener('click', exportClientPDF);
+            // Simulador Precio Objetivo
+            document.getElementById('target-price-input')?.addEventListener('input', updateTargetPriceSimulator);
+            document.getElementById('btn-apply-target-margin')?.addEventListener('click', applyTargetPriceMargin);
 
-            const btnCopy = document.getElementById('btn-copy-summary');
-            if (btnCopy) btnCopy.addEventListener('click', copyClientSummary);
+            // Exportación pieza actual
+            document.getElementById('btn-export-pdf')?.addEventListener('click', exportClientPDF);
+            document.getElementById('btn-copy-summary')?.addEventListener('click', () =>
+                copyTextToClipboard(buildClientSummaryText(), 'Resumen copiado al portapapeles')
+            );
+            document.getElementById('btn-share-whatsapp')?.addEventListener('click', () =>
+                openWhatsAppWithText(buildClientSummaryText())
+            );
 
-            const btnWa = document.getElementById('btn-share-whatsapp');
-            if (btnWa) btnWa.addEventListener('click', shareOnWhatsApp);
+            // Carrito multipieza
+            document.getElementById('btn-add-to-cart')?.addEventListener('click', addCurrentToCart);
+            document.getElementById('btn-clear-cart')?.addEventListener('click', () => {
+                state.cart = [];
+                saveCartSafe();
+                renderCart();
+                showNotification('Pedido multipieza vaciado', 'info');
+            });
+            document.getElementById('btn-export-cart-pdf')?.addEventListener('click', exportCartPDF);
+            document.getElementById('btn-copy-cart')?.addEventListener('click', () =>
+                copyTextToClipboard(buildCartSummaryText(), 'Resumen del pedido copiado al portapapeles')
+            );
+            document.getElementById('btn-whatsapp-cart')?.addEventListener('click', () =>
+                openWhatsAppWithText(buildCartSummaryText())
+            );
 
-            // Búsqueda y limpieza de historial
-            const historySearch = document.getElementById('history-search');
-            if (historySearch) {
-                historySearch.addEventListener('input', displaySavedCalculations);
-            }
-
+            // Historial búsqueda y limpieza
+            document.getElementById('history-search')?.addEventListener('input', displaySavedCalculations);
             const btnClearHistory = document.getElementById('btn-clear-history');
             if (btnClearHistory) {
                 btnClearHistory.addEventListener('click', () => {
@@ -1339,106 +2359,185 @@
                 });
             }
 
-            // Modal de vista previa ampliada del G-code
-            const previewModal = document.getElementById('gcode-preview-modal');
-            const closePreviewBtn = document.getElementById('close-preview-modal');
-            if (closePreviewBtn) closePreviewBtn.addEventListener('click', closeGcodePreviewModal);
-            if (previewModal) {
-                previewModal.addEventListener('click', (e) => {
-                    if (e.target === previewModal) closeGcodePreviewModal();
+            // Cierre general de modales (X, fondo y Escape)
+            document.querySelectorAll('.custom-modal-backdrop').forEach((backdrop) => {
+                backdrop.addEventListener('click', (e) => {
+                    if (e.target === backdrop) closeAllModals();
                 });
-            }
-
-            // Modal de edición de presets
-            const editPresetsBtn = document.getElementById('edit-presets-btn');
-            const presetsModal = document.getElementById('presets-modal');
-            const closePresetsBtn = document.getElementById('close-presets-modal');
-            const cancelPresetsBtn = document.getElementById('btn-cancel-presets');
-            const savePresetsBtn = document.getElementById('btn-save-presets');
-            const resetPresetsBtn = document.getElementById('btn-reset-presets');
-            const addPresetBtn = document.getElementById('btn-add-preset');
-
-            if (editPresetsBtn) editPresetsBtn.addEventListener('click', openPresetsModal);
-            if (closePresetsBtn) closePresetsBtn.addEventListener('click', closePresetsModal);
-            if (cancelPresetsBtn) cancelPresetsBtn.addEventListener('click', closePresetsModal);
-            if (presetsModal) {
-                presetsModal.addEventListener('click', (e) => {
-                    if (e.target === presetsModal) closePresetsModal();
-                });
-            }
-
-            if (addPresetBtn) {
-                addPresetBtn.addEventListener('click', () => {
-                    syncDraftPresetsFromDOM();
-                    const nameEl = document.getElementById('new-preset-name');
-                    const costEl = document.getElementById('new-preset-cost');
-                    const wattsEl = document.getElementById('new-preset-watts');
-                    const errEl = document.getElementById('new-preset-error');
-
-                    const name = nameEl.value.trim();
-                    if (!name) {
-                        showNotification('Ingresá un nombre para el nuevo material', 'warning');
-                        nameEl.focus();
-                        return;
-                    }
-
-                    state.draftPresets.push({
-                        id: `preset-${Date.now()}`,
-                        name,
-                        cost: Math.max(0, parseFloat(costEl.value) || 19000),
-                        printerWattage: Math.max(0, parseFloat(wattsEl.value) || 120),
-                        errorMargin: Math.max(0, parseFloat(errEl.value) || 5)
-                    });
-
-                    nameEl.value = '';
-                    costEl.value = '';
-                    wattsEl.value = '';
-                    errEl.value = '';
-                    renderPresetsEditorRows();
-                });
-            }
-
-            if (resetPresetsBtn) {
-                resetPresetsBtn.addEventListener('click', () => {
-                    state.draftPresets = DEFAULT_PRESETS.map((p) => ({ ...p }));
-                    renderPresetsEditorRows();
-                });
-            }
-
-            if (savePresetsBtn) {
-                savePresetsBtn.addEventListener('click', () => {
-                    syncDraftPresetsFromDOM();
-                    state.presets = state.draftPresets.map((p) => ({ ...p }));
-                    safeStorageSet('materialPresets', JSON.stringify(state.presets));
-                    renderPresetButtons();
-                    closePresetsModal();
-                    showNotification('Presets guardados correctamente', 'success');
-                });
-            }
-
-            // Cerrar modales con tecla Escape
+            });
+            document.querySelectorAll('.custom-modal-close').forEach((btn) => {
+                btn.addEventListener('click', closeAllModals);
+            });
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    closeGcodePreviewModal();
-                    closePresetsModal();
-                }
+                if (e.key === 'Escape') closeAllModals();
             });
 
-            // Drag and drop / selección de archivos G-code
+            // Modal Presets
+            document.getElementById('edit-presets-btn')?.addEventListener('click', () => {
+                state.draftPresets = state.presets.map((p) => ({ ...p }));
+                renderPresetsEditorRows();
+                openModal('presets-modal');
+            });
+            document.getElementById('btn-cancel-presets')?.addEventListener('click', closeAllModals);
+            document.getElementById('btn-reset-presets')?.addEventListener('click', () => {
+                state.draftPresets = DEFAULT_PRESETS.map((p) => ({ ...p }));
+                renderPresetsEditorRows();
+            });
+            document.getElementById('btn-add-preset')?.addEventListener('click', () => {
+                syncDraftPresetsFromDOM();
+                const nameEl = document.getElementById('new-preset-name');
+                const costEl = document.getElementById('new-preset-cost');
+                const wattsEl = document.getElementById('new-preset-watts');
+                const errEl = document.getElementById('new-preset-error');
+                const name = nameEl.value.trim();
+                if (!name) {
+                    showNotification('Ingresá un nombre para el nuevo material', 'warning');
+                    nameEl.focus();
+                    return;
+                }
+                state.draftPresets.push({
+                    id: `preset-${Date.now()}`,
+                    name,
+                    cost: Math.max(0, parseFloat(costEl.value) || 19000),
+                    printerWattage: Math.max(0, parseFloat(wattsEl.value) || 120),
+                    errorMargin: Math.max(0, parseFloat(errEl.value) || 5)
+                });
+                nameEl.value = costEl.value = wattsEl.value = errEl.value = '';
+                renderPresetsEditorRows();
+            });
+            document.getElementById('btn-save-presets')?.addEventListener('click', () => {
+                syncDraftPresetsFromDOM();
+                state.presets = state.draftPresets.map((p) => ({ ...p }));
+                safeStorageSet('materialPresets', JSON.stringify(state.presets));
+                renderPresetButtons();
+                closeAllModals();
+                showNotification('Presets guardados correctamente', 'success');
+            });
+
+            // Modal Impresoras
+            document.getElementById('edit-printers-btn')?.addEventListener('click', () => {
+                state.draftPrinters = state.printers.map((p) => ({ ...p }));
+                renderPrintersEditorRows();
+                openModal('printers-modal');
+            });
+            document.getElementById('btn-cancel-printers')?.addEventListener('click', closeAllModals);
+            document.getElementById('btn-reset-printers')?.addEventListener('click', () => {
+                state.draftPrinters = DEFAULT_PRINTERS.map((p) => ({ ...p }));
+                renderPrintersEditorRows();
+            });
+            document.getElementById('btn-add-printer')?.addEventListener('click', () => {
+                syncDraftPrintersFromDOM();
+                const nameEl = document.getElementById('new-printer-name');
+                const wattsEl = document.getElementById('new-printer-watts');
+                const priceEl = document.getElementById('new-printer-price');
+                const hoursEl = document.getElementById('new-printer-hours');
+                const name = nameEl.value.trim();
+                if (!name) {
+                    showNotification('Ingresá un nombre para la impresora', 'warning');
+                    nameEl.focus();
+                    return;
+                }
+                state.draftPrinters.push({
+                    id: `printer-${Date.now()}`,
+                    name,
+                    watts: Math.max(0, parseFloat(wattsEl.value) || 120),
+                    price: Math.max(0, parseFloat(priceEl.value) || 750000),
+                    lifespanHours: Math.max(1, parseFloat(hoursEl.value) || 3000),
+                    notes: 'Perfil personalizado'
+                });
+                nameEl.value = wattsEl.value = priceEl.value = hoursEl.value = '';
+                renderPrintersEditorRows();
+            });
+            document.getElementById('btn-save-printers')?.addEventListener('click', () => {
+                syncDraftPrintersFromDOM();
+                state.printers = state.draftPrinters.map((p) => ({ ...p }));
+                safeStorageSet('printerProfiles', JSON.stringify(state.printers));
+                renderPrinterSelector();
+                applyPrinterProfile(state.selectedPrinterId, true);
+                closeAllModals();
+                showNotification('Perfiles de impresoras guardados', 'success');
+            });
+
+            // Modal Branding ("Mi Marca")
+            const syncBrandLogoPreview = () => {
+                const wrap = document.getElementById('brand-logo-preview-wrap');
+                const img = document.getElementById('brand-logo-preview');
+                const rmBtn = document.getElementById('btn-remove-brand-logo');
+                if (state.draftBrandLogo) {
+                    img.src = state.draftBrandLogo;
+                    wrap.style.display = 'flex';
+                    rmBtn.style.display = 'inline-block';
+                } else {
+                    wrap.style.display = 'none';
+                    rmBtn.style.display = 'none';
+                }
+            };
+
+            document.getElementById('open-branding-btn')?.addEventListener('click', () => {
+                document.getElementById('brand-name-input').value = state.branding.name || '';
+                document.getElementById('brand-contact-input').value = state.branding.contact || '';
+                document.getElementById('brand-social-input').value = state.branding.social || '';
+                document.getElementById('brand-deposit-input').value = state.branding.deposit || '';
+                document.getElementById('brand-validity-input').value = state.branding.validityDays || 7;
+                document.getElementById('brand-notes-input').value = state.branding.notes || '';
+                state.draftBrandLogo = state.branding.logoDataUrl || '';
+                syncBrandLogoPreview();
+                openModal('branding-modal');
+            });
+            document.getElementById('btn-cancel-branding')?.addEventListener('click', closeAllModals);
+            document.getElementById('brand-logo-input')?.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                try {
+                    state.draftBrandLogo = await resizeImageFileToDataUrl(file, 180);
+                    syncBrandLogoPreview();
+                } catch (err) {
+                    showNotification(err.message, 'danger');
+                }
+                e.target.value = '';
+            });
+            document.getElementById('btn-remove-brand-logo')?.addEventListener('click', () => {
+                state.draftBrandLogo = '';
+                syncBrandLogoPreview();
+            });
+            document.getElementById('btn-save-branding')?.addEventListener('click', () => {
+                state.branding = {
+                    name: document.getElementById('brand-name-input').value.trim(),
+                    contact: document.getElementById('brand-contact-input').value.trim(),
+                    social: document.getElementById('brand-social-input').value.trim(),
+                    deposit: document.getElementById('brand-deposit-input').value.trim(),
+                    validityDays: Math.max(1, parseInt(document.getElementById('brand-validity-input').value, 10) || 7),
+                    notes: document.getElementById('brand-notes-input').value.trim(),
+                    logoDataUrl: state.draftBrandLogo
+                };
+                safeStorageSet('businessBranding', JSON.stringify(state.branding));
+                applyBrandingToHeader();
+                closeAllModals();
+                showNotification('Datos de tu marca guardados', 'success');
+            });
+
+            // Modal Backup JSON & PWA
+            document.getElementById('open-backup-btn')?.addEventListener('click', () => openModal('backup-modal'));
+            document.getElementById('btn-close-backup-footer')?.addEventListener('click', closeAllModals);
+            document.getElementById('btn-export-json')?.addEventListener('click', exportBackupJSON);
+            document.getElementById('import-json-input')?.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (file) await importBackupJSON(file);
+                e.target.value = '';
+            });
+            document.getElementById('btn-install-pwa')?.addEventListener('click', async () => {
+                if (!state.deferredInstallPrompt) return;
+                state.deferredInstallPrompt.prompt();
+                await state.deferredInstallPrompt.userChoice;
+                state.deferredInstallPrompt = null;
+                document.getElementById('btn-install-pwa').style.display = 'none';
+            });
+
+            // Drag & drop / selección G-code & .gcode.3mf
             const dropZone = document.getElementById('gcode-drop-zone');
             const fileInput = document.getElementById('gcode-input');
             const dropContent = document.getElementById('drop-content');
             const loadingIndicator = document.getElementById('loading-indicator');
-
-            function showLoading() {
-                dropContent.style.display = 'none';
-                loadingIndicator.style.display = 'block';
-            }
-
-            function hideLoading() {
-                loadingIndicator.style.display = 'none';
-                dropContent.style.display = 'block';
-            }
 
             async function handleSelectedFile(file) {
                 if (!file) return;
@@ -1446,14 +2545,16 @@
                     showNotification('El archivo debe ser .gcode, .gcode.3mf, .gco o .g', 'danger');
                     return;
                 }
-                showLoading();
+                dropContent.style.display = 'none';
+                loadingIndicator.style.display = 'block';
                 try {
                     await processGcodeFile(file);
                 } catch (error) {
                     console.error('Error procesando archivo:', error);
                     showNotification('Error procesando el archivo: ' + error.message, 'danger');
                 } finally {
-                    hideLoading();
+                    loadingIndicator.style.display = 'none';
+                    dropContent.style.display = 'block';
                     fileInput.value = '';
                 }
             }
@@ -1467,9 +2568,7 @@
                 });
 
                 dropZone.addEventListener('click', (e) => {
-                    if (e.target.closest('label[for="gcode-input"]') || e.target === fileInput) {
-                        return;
-                    }
+                    if (e.target.closest('label[for="gcode-input"]') || e.target === fileInput) return;
                     fileInput.click();
                 });
 
@@ -1478,38 +2577,27 @@
                     e.stopPropagation();
                     dropZone.classList.add('drag-active');
                 });
-
                 dropZone.addEventListener('dragover', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     dropZone.classList.add('drag-active');
                 });
-
                 dropZone.addEventListener('dragleave', (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     const rect = dropZone.getBoundingClientRect();
-                    if (
-                        e.clientX <= rect.left ||
-                        e.clientX >= rect.right ||
-                        e.clientY <= rect.top ||
-                        e.clientY >= rect.bottom
-                    ) {
+                    if (e.clientX <= rect.left || e.clientX >= rect.right || e.clientY <= rect.top || e.clientY >= rect.bottom) {
                         dropZone.classList.remove('drag-active');
                     }
                 });
-
                 dropZone.addEventListener('drop', async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     dropZone.classList.remove('drag-active');
-                    const file = e.dataTransfer.files[0];
-                    await handleSelectedFile(file);
+                    await handleSelectedFile(e.dataTransfer.files[0]);
                 });
-
                 fileInput.addEventListener('change', async (e) => {
-                    const file = e.target.files[0];
-                    await handleSelectedFile(file);
+                    await handleSelectedFile(e.target.files[0]);
                 });
             }
         });
@@ -1517,13 +2605,16 @@
 
     const CalculatorCore = {
         calculateCosts,
+        simulateTargetPrice,
+        getPrinterDepreciationPerHour,
         parseTimeInput,
         formatSecondsToHMS,
         parseNonNegativeNumber,
         isSupportedGcodeFile,
         formatMoney,
         CURRENCIES,
-        DEFAULT_PRESETS
+        DEFAULT_PRESETS,
+        DEFAULT_PRINTERS
     };
 
     if (typeof module !== 'undefined' && module.exports) {

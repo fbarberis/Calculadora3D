@@ -1,0 +1,19 @@
+{
+  "name": "Calculadora de Costos 3D",
+  "short_name": "Calculadora 3D",
+  "description": "Calculadora profesional de costos, presupuestos y análisis de G-code / .gcode.3mf para impresión 3D",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

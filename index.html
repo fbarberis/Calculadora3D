@@ -3,7 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="description" content="Calculadora profesional de costos y presupuestos de impresión 3D compatible con G-code y .gcode.3mf">
     <title>Calculadora de Costos de Impresión 3D</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
     <link rel="stylesheet" href="style.css">
@@ -17,12 +22,12 @@
         <!-- Cabecera -->
         <header class="app-header">
             <div class="app-brand">
-                <div class="brand-icon">
+                <div class="brand-icon" id="header-brand-icon">
                     <i class="fas fa-cube"></i>
                 </div>
                 <div>
-                    <h1 class="app-title mb-0">Calculadora de Costos 3D</h1>
-                    <p class="app-subtitle mb-0">Presupuestos, análisis de G-code y márgenes de venta</p>
+                    <h1 class="app-title mb-0" id="header-brand-title">Calculadora de Costos 3D</h1>
+                    <p class="app-subtitle mb-0" id="header-brand-subtitle">Presupuestos, análisis de G-code / .3mf y márgenes de venta</p>
                 </div>
             </div>
             <div class="header-controls">
@@ -37,6 +42,12 @@
                         <option value="UYU">UYU$</option>
                     </select>
                 </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-branding-btn" title="Configurar datos de tu marca para PDF y WhatsApp">
+                    <i class="fas fa-store mr-1"></i>Mi Marca
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-backup-btn" title="Exportar/Importar backup JSON e instalar app">
+                    <i class="fas fa-database mr-1"></i>Backup
+                </button>
                 <div class="custom-control custom-switch header-switch">
                     <input type="checkbox" class="custom-control-input" id="theme-switcher">
                     <label class="custom-control-label" for="theme-switcher">Modo Claro</label>
@@ -56,7 +67,7 @@
                                 <div id="drop-content">
                                     <i class="fas fa-file-upload fa-2x mb-2 drop-icon"></i>
                                     <p class="mb-1 font-weight-medium">
-                                        Arrastra tu archivo G-code aquí o
+                                        Arrastra tu archivo G-code o .gcode.3mf aquí o
                                         <label for="gcode-input" class="text-primary mb-0" style="cursor: pointer;">selecciona un archivo</label>
                                     </p>
                                     <small class="text-muted d-block">
@@ -68,7 +79,7 @@
                                     <div class="spinner-border text-primary" role="status">
                                         <span class="sr-only">Analizando archivo...</span>
                                     </div>
-                                    <p class="mt-2 mb-0">Analizando G-code y generando vista previa...</p>
+                                    <p class="mt-2 mb-0">Analizando archivo y generando vista previa...</p>
                                 </div>
                             </div>
                         </div>
@@ -82,7 +93,23 @@
                 <div class="app-card">
                     <div class="app-card-body">
                         <form id="cost-calculator" novalidate>
-                            <!-- Presupuesto y presets -->
+                            <!-- Perfil de Impresora -->
+                            <div class="form-section">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h5 class="section-title mb-0"><i class="fas fa-print mr-2"></i>Impresora</h5>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-printers-btn">
+                                        <i class="fas fa-cog mr-1"></i>Editar impresoras
+                                    </button>
+                                </div>
+                                <div class="form-group mb-1">
+                                    <select id="printer-profile" class="custom-select form-control-select" aria-label="Perfil de impresora"></select>
+                                </div>
+                                <small id="printer-profile-info" class="text-muted d-block"></small>
+                            </div>
+
+                            <hr class="section-divider">
+
+                            <!-- Material, Presets y Multi-filamento -->
                             <div class="form-section">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                     <h5 class="section-title mb-0"><i class="fas fa-sliders-h mr-2"></i>Material y Presets</h5>
@@ -94,11 +121,31 @@
                                 <div id="preset-buttons" class="preset-grid mb-3"></div>
 
                                 <div class="form-group mb-3">
-                                    <label for="budget-name">Nombre del presupuesto</label>
-                                    <input type="text" class="form-control" id="budget-name" placeholder="Ej: Soporte auriculares — Cliente X" data-toggle="tooltip" data-placement="top" title="Identifica este presupuesto en el historial y en el PDF">
+                                    <label for="budget-name">Nombre del presupuesto / pieza</label>
+                                    <input type="text" class="form-control" id="budget-name" placeholder="Ej: Soporte auriculares — Cliente X" data-toggle="tooltip" data-placement="top" title="Identifica este presupuesto en el historial, carrito y PDF">
                                 </div>
 
-                                <div class="form-row">
+                                <!-- Switch Multi-filamento / AMS -->
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="custom-control custom-switch">
+                                        <input type="checkbox" class="custom-control-input" id="multifilament-toggle">
+                                        <label class="custom-control-label" for="multifilament-toggle">Desglose multi-filamento / AMS (costos distintos por color)</label>
+                                    </div>
+                                </div>
+
+                                <!-- Panel Multi-filamento / AMS -->
+                                <div id="multifilament-panel" class="multifilament-panel mb-3" style="display: none;">
+                                    <div id="multifilament-rows"></div>
+                                    <div class="d-flex justify-content-between align-items-center mt-2">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-filament-row">
+                                            <i class="fas fa-plus mr-1"></i>Agregar filamento
+                                        </button>
+                                        <small id="multifilament-totals" class="text-muted font-weight-bold"></small>
+                                    </div>
+                                </div>
+
+                                <!-- Inputs estándar de material (único filamento) -->
+                                <div id="single-filament-row" class="form-row">
                                     <div class="form-group col-sm-6">
                                         <label for="material-cost">Costo del material (<span class="currency-label">ARS$</span> / kg)</label>
                                         <input type="number" class="form-control" id="material-cost" value="19000" min="0" step="any">
@@ -136,7 +183,7 @@
                                     </div>
                                     <div class="form-group col-sm-6">
                                         <label for="depreciation-cost">Amortización / desgaste (<span class="currency-label">ARS$</span> / h)</label>
-                                        <input type="number" class="form-control" id="depreciation-cost" value="0" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Desgaste de boquillas, correas y amortización de la impresora por hora de uso">
+                                        <input type="number" class="form-control" id="depreciation-cost" value="250" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Calculado automáticamente desde el perfil de impresora (precio / horas de vida útil) o editable a mano">
                                     </div>
                                 </div>
                                 <div class="form-row">
@@ -153,17 +200,21 @@
 
                             <hr class="section-divider">
 
-                            <!-- Márgenes y cantidad -->
+                            <!-- Márgenes, descuento y cantidad -->
                             <div class="form-section">
-                                <h5 class="section-title"><i class="fas fa-percentage mr-2"></i>Márgenes y Cantidad</h5>
+                                <h5 class="section-title"><i class="fas fa-percentage mr-2"></i>Márgenes, Descuento y Cantidad</h5>
                                 <div class="form-row">
-                                    <div class="form-group col-sm-6">
-                                        <label for="error-margin">Margen de error / fallas (%)</label>
+                                    <div class="form-group col-sm-4">
+                                        <label for="error-margin">Fallas (%)</label>
                                         <input type="number" class="form-control" id="error-margin" value="5" min="0" step="any">
                                     </div>
-                                    <div class="form-group col-sm-6">
-                                        <label for="profit-margin">Margen de ganancia base (%)</label>
+                                    <div class="form-group col-sm-4">
+                                        <label for="profit-margin">Ganancia base (%)</label>
                                         <input type="number" class="form-control" id="profit-margin" value="400" min="0" step="any">
+                                    </div>
+                                    <div class="form-group col-sm-4">
+                                        <label for="discount-percent">Descuento (%)</label>
+                                        <input type="number" class="form-control" id="discount-percent" value="0" min="0" max="99" step="any" data-toggle="tooltip" data-placement="top" title="Descuento comercial o mayorista aplicado sobre el precio base">
                                     </div>
                                 </div>
 
@@ -181,7 +232,7 @@
 
                             <!-- Opciones de venta -->
                             <div class="form-section">
-                                <h5 class="section-title"><i class="fas fa-store mr-2"></i>Opciones de Venta</h5>
+                                <h5 class="section-title"><i class="fas fa-shopping-bag mr-2"></i>Opciones de Venta</h5>
                                 <div class="form-group mb-2">
                                     <div class="custom-control custom-checkbox">
                                         <input type="checkbox" class="custom-control-input" id="ml-toggle">
@@ -202,15 +253,20 @@
                                 </div>
                             </div>
 
-                            <button type="button" class="btn btn-primary btn-lg btn-block mt-3 calculate-cta" onclick="calculate()">
-                                <i class="fas fa-calculator mr-2"></i>Calcular y Guardar Presupuesto
-                            </button>
+                            <div class="form-cta-row mt-3">
+                                <button type="button" class="btn btn-primary btn-lg flex-fill calculate-cta" onclick="calculate()">
+                                    <i class="fas fa-calculator mr-2"></i>Guardar en Historial
+                                </button>
+                                <button type="button" class="btn btn-outline-primary btn-lg" id="btn-add-to-cart" title="Agrega esta pieza a un presupuesto combinado multipieza">
+                                    <i class="fas fa-cart-plus mr-1"></i>+ Pedido
+                                </button>
+                            </div>
                         </form>
                     </div>
                 </div>
             </div>
 
-            <!-- Columna derecha: Resultados en tiempo real + Historial -->
+            <!-- Columna derecha: Resultados en tiempo real + Carrito Multipieza + Historial -->
             <div class="col-lg-5">
                 <div class="sticky-results-col">
                     <!-- Panel de resultados -->
@@ -221,6 +277,29 @@
                         </div>
                         <div class="app-card-body">
                             <div id="results"></div>
+
+                            <!-- Escala mayorista sugerida -->
+                            <div id="wholesale-section" class="sub-panel mt-3" style="display: none;">
+                                <div class="sub-panel-title"><i class="fas fa-tags mr-1"></i>Escala mayorista sugerida <small class="text-muted font-weight-normal">(clic para aplicar)</small></div>
+                                <div id="wholesale-table-wrap"></div>
+                            </div>
+
+                            <!-- Simulador de Precio Objetivo (cálculo inverso) -->
+                            <div id="target-price-section" class="sub-panel mt-3" style="display: none;">
+                                <div class="sub-panel-title"><i class="fas fa-bullseye mr-1"></i>Simulador Precio Objetivo (inverso)</div>
+                                <div class="input-group input-group-sm mb-2">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text currency-label">ARS$</span>
+                                    </div>
+                                    <input type="number" id="target-price-input" class="form-control" placeholder="¿Y si lo vendo a...?" min="0" step="any">
+                                    <div class="input-group-append">
+                                        <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled>Aplicar margen</button>
+                                    </div>
+                                </div>
+                                <div id="target-price-output"></div>
+                            </div>
+
+                            <!-- Botones de exportación pieza actual -->
                             <div id="export-actions" class="export-actions mt-3" style="display: none;">
                                 <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="btn-export-pdf">
                                     <i class="fas fa-file-pdf mr-1"></i>PDF Cliente
@@ -231,6 +310,39 @@
                                 <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-share-whatsapp">
                                     <i class="fab fa-whatsapp mr-1"></i>WhatsApp
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Carrito / Presupuesto Multipieza -->
+                    <div id="cart-card" class="app-card mb-4">
+                        <div class="app-card-header">
+                            <div class="d-flex align-items-center">
+                                <h5 class="mb-0"><i class="fas fa-shopping-cart mr-2"></i>Pedido Multipieza</h5>
+                                <span id="cart-count" class="badge badge-pill badge-info ml-2">0</span>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-cart" style="display: none;">
+                                <i class="fas fa-trash-alt mr-1"></i>Vaciar
+                            </button>
+                        </div>
+                        <div class="app-card-body">
+                            <div id="cart-list"></div>
+                            <div id="cart-footer" style="display: none;">
+                                <div class="cart-total-row mt-2 pt-2">
+                                    <span>Total del pedido:</span>
+                                    <strong id="cart-total-amount" class="text-success"></strong>
+                                </div>
+                                <div class="export-actions mt-2">
+                                    <button type="button" class="btn btn-primary btn-sm flex-fill" id="btn-export-cart-pdf">
+                                        <i class="fas fa-file-pdf mr-1"></i>PDF Pedido
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-cart">
+                                        <i class="fas fa-copy mr-1"></i>Copiar
+                                    </button>
+                                    <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-whatsapp-cart">
+                                        <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -261,7 +373,7 @@
         </div>
     </div>
 
-    <!-- Modal / Popup: Vista previa ampliada del G-code -->
+    <!-- Modal 1: Vista previa ampliada del G-code -->
     <div id="gcode-preview-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" style="display: none;">
         <div class="custom-modal-dialog preview-modal-dialog">
             <div class="custom-modal-header">
@@ -280,7 +392,7 @@
         </div>
     </div>
 
-    <!-- Modal: Editor de presets de filamento -->
+    <!-- Modal 2: Editor de Presets de Material -->
     <div id="presets-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="presets-modal-title" style="display: none;">
         <div class="custom-modal-dialog presets-modal-dialog">
             <div class="custom-modal-header">
@@ -288,7 +400,7 @@
                 <button type="button" class="custom-modal-close" id="close-presets-modal" aria-label="Cerrar">&times;</button>
             </div>
             <div class="custom-modal-body">
-                <p class="text-muted small mb-3">Personalizá el costo por kg, el consumo en watts y el margen de error de tus materiales. Se guardan automáticamente en este navegador.</p>
+                <p class="text-muted small mb-3">Personalizá el costo por kg y el margen de error de tus materiales. Se guardan en este navegador.</p>
                 <div id="presets-editor-list" class="mb-3"></div>
 
                 <div class="add-preset-box">
@@ -318,6 +430,158 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-presets">Cancelar</button>
                     <button type="button" class="btn btn-sm btn-primary" id="btn-save-presets">Guardar cambios</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Perfiles de Impresoras -->
+    <div id="printers-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="printers-modal-title" style="display: none;">
+        <div class="custom-modal-dialog printers-modal-dialog">
+            <div class="custom-modal-header">
+                <h5 id="printers-modal-title" class="mb-0"><i class="fas fa-print mr-2"></i>Perfiles de Impresoras</h5>
+                <button type="button" class="custom-modal-close" id="close-printers-modal" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="custom-modal-body">
+                <p class="text-muted small mb-3">La amortización por hora se calcula automáticamente dividiendo <strong>Precio del equipo / Horas de vida útil</strong>. Los consumos están basados en impresión promedio real de PLA.</p>
+                <div id="printers-editor-list" class="mb-3"></div>
+
+                <div class="add-preset-box">
+                    <h6 class="mb-2"><i class="fas fa-plus-circle mr-1"></i>Agregar nueva impresora</h6>
+                    <div class="form-row">
+                        <div class="col-sm-4 mb-2 mb-sm-0">
+                            <input type="text" id="new-printer-name" class="form-control form-control-sm" placeholder="Ej: Creality K1C">
+                        </div>
+                        <div class="col-sm-2 mb-2 mb-sm-0">
+                            <input type="number" id="new-printer-watts" class="form-control form-control-sm" placeholder="Watts" min="0" step="any">
+                        </div>
+                        <div class="col-sm-2 mb-2 mb-sm-0">
+                            <input type="number" id="new-printer-price" class="form-control form-control-sm" placeholder="Precio" min="0" step="any">
+                        </div>
+                        <div class="col-sm-2 mb-2 mb-sm-0">
+                            <input type="number" id="new-printer-hours" class="form-control form-control-sm" placeholder="Vida (h)" min="1" step="any">
+                        </div>
+                        <div class="col-sm-2">
+                            <button type="button" class="btn btn-sm btn-primary btn-block" id="btn-add-printer">Agregar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="custom-modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-printers">Restaurar defaults</button>
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-printers">Cancelar</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-printers">Guardar cambios</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: Branding / Datos de Mi Marca -->
+    <div id="branding-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="branding-modal-title" style="display: none;">
+        <div class="custom-modal-dialog branding-modal-dialog">
+            <div class="custom-modal-header">
+                <h5 id="branding-modal-title" class="mb-0"><i class="fas fa-store mr-2"></i>Datos de Mi Marca (PDF y WhatsApp)</h5>
+                <button type="button" class="custom-modal-close" id="close-branding-modal" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="custom-modal-body">
+                <p class="text-muted small mb-3">Personalizá los presupuestos que descargás en PDF o enviás por WhatsApp con el nombre, logo y condiciones de tu emprendimiento.</p>
+
+                <div class="form-group">
+                    <label for="brand-name-input">Nombre del emprendimiento</label>
+                    <input type="text" id="brand-name-input" class="form-control form-control-sm" placeholder="Ej: Mi Taller 3D">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="brand-contact-input">WhatsApp / Teléfono</label>
+                        <input type="text" id="brand-contact-input" class="form-control form-control-sm" placeholder="Ej: +54 9 11 1234-5678">
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="brand-social-input">Instagram / Web / Email</label>
+                        <input type="text" id="brand-social-input" class="form-control form-control-sm" placeholder="Ej: @mitaller3d">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="brand-deposit-input">Seña / forma de pago</label>
+                        <input type="text" id="brand-deposit-input" class="form-control form-control-sm" placeholder="Ej: 50% de seña para iniciar">
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="brand-validity-input">Validez del presupuesto (días)</label>
+                        <input type="number" id="brand-validity-input" class="form-control form-control-sm" value="7" min="1" step="1">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="brand-notes-input">Notas adicionales en pie de presupuesto</label>
+                    <input type="text" id="brand-notes-input" class="form-control form-control-sm" placeholder="Ej: Los tiempos de entrega se confirman al aprobar el pedido.">
+                </div>
+
+                <div class="form-group mb-0">
+                    <label>Logo del emprendimiento (opcional, aparece en el PDF)</label>
+                    <div class="d-flex align-items-center gap-logo">
+                        <div id="brand-logo-preview-wrap" class="brand-logo-preview" style="display: none;">
+                            <img id="brand-logo-preview" src="" alt="Logo">
+                        </div>
+                        <div>
+                            <label for="brand-logo-input" class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;">
+                                <i class="fas fa-image mr-1"></i>Subir logo (PNG/JPG)
+                            </label>
+                            <input type="file" id="brand-logo-input" accept="image/png,image/jpeg,image/webp" style="display: none;">
+                            <button type="button" class="btn btn-sm btn-outline-danger ml-1" id="btn-remove-brand-logo" style="display: none;">Quitar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="custom-modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-cancel-branding">Cancelar</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-save-branding">Guardar marca</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 5: Backup JSON y PWA -->
+    <div id="backup-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title" style="display: none;">
+        <div class="custom-modal-dialog backup-modal-dialog">
+            <div class="custom-modal-header">
+                <h5 id="backup-modal-title" class="mb-0"><i class="fas fa-database mr-2"></i>Backup de Datos y App Offline</h5>
+                <button type="button" class="custom-modal-close" id="close-backup-modal" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="custom-modal-body">
+                <div class="backup-section mb-3">
+                    <h6 class="font-weight-bold mb-1"><i class="fas fa-download mr-1 text-primary"></i>Exportar respaldo (.json)</h6>
+                    <p class="text-muted small mb-2">Descargá una copia completa de tus presets, impresoras, datos de marca, carrito e historial de presupuestos para llevarlos a otro navegador o dispositivo.</p>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-export-json">
+                        <i class="fas fa-file-export mr-1"></i>Descargar Backup JSON
+                    </button>
+                </div>
+
+                <hr class="section-divider">
+
+                <div class="backup-section mb-3">
+                    <h6 class="font-weight-bold mb-1"><i class="fas fa-upload mr-1 text-success"></i>Restaurar respaldo (.json)</h6>
+                    <p class="text-muted small mb-2">Seleccioná un archivo `.json` exportado previamente para restaurar toda tu configuración e historial.</p>
+                    <label for="import-json-input" class="btn btn-sm btn-outline-success mb-0" style="cursor: pointer;">
+                        <i class="fas fa-file-import mr-1"></i>Importar Backup JSON
+                    </label>
+                    <input type="file" id="import-json-input" accept=".json,application/json" style="display: none;">
+                </div>
+
+                <hr class="section-divider">
+
+                <div class="backup-section">
+                    <h6 class="font-weight-bold mb-1"><i class="fas fa-mobile-alt mr-1 text-info"></i>App instalable (PWA Offline)</h6>
+                    <p class="text-muted small mb-2">Esta calculadora funciona offline y puede instalarse en tu celular o PC como una aplicación independiente desde el navegador.</p>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="btn-install-pwa" style="display: none;">
+                        <i class="fas fa-plus-square mr-1"></i>Instalar Calculadora 3D
+                    </button>
+                    <small id="pwa-status-hint" class="text-muted d-block">Usá "Instalar aplicación" o "Agregar a pantalla de inicio" desde el menú del navegador.</small>
+                </div>
+            </div>
+            <div class="custom-modal-footer">
+                <span class="small text-muted">Tus datos se guardan localmente en este navegador.</span>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-close-backup-footer">Cerrar</button>
             </div>
         </div>
     </div>
