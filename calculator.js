@@ -404,12 +404,12 @@
         const totalDepreciationCost = hoursDecimal * depreciationPerHour;
         const depreciationCostPerPiece = totalDepreciationCost / pieceQuantity;
 
-        // 4. Fallas (sobre material + electricidad + amortización)
-        const totalFailureCost =
-            (totalMaterialCost + totalElectricityCost + totalDepreciationCost) * (errorMargin / 100);
+        // 4. Fallas (solo sobre material + electricidad; se recupera 1:1 sin margen de ganancia)
+        const printBaseCost = totalMaterialCost + totalElectricityCost;
+        const totalFailureCost = printBaseCost * (errorMargin / 100);
         const failureCostPerPiece = totalFailureCost / pieceQuantity;
 
-        // 5. Insumos y mano de obra
+        // 5. Insumos y mano de obra (recuperados 1:1 sin margen de ganancia)
         const totalConsumablesCost = consumablesCost;
         const consumablesCostPerPiece = totalConsumablesCost / pieceQuantity;
         const totalLaborCost = laborCost;
@@ -425,8 +425,10 @@
             totalLaborCost;
         const costPerPiece = totalCost / pieceQuantity;
 
-        // 7. Precio base con margen y descuento comercial
-        const priceBeforeDiscount = totalCost * (1 + profitMargin / 100);
+        // 7. Ganancia aplicada EXCLUSIVAMENTE sobre material + electricidad;
+        // fallas, amortización, insumos, mano de obra y ML no se multiplican por el margen
+        const baseProfitAmount = printBaseCost * (profitMargin / 100);
+        const priceBeforeDiscount = totalCost + baseProfitAmount;
         const discountAmount = priceBeforeDiscount * (discountPercent / 100);
         const basePrice = priceBeforeDiscount - discountAmount;
 
@@ -478,6 +480,7 @@
             currency: getCurrencyConfig(currency).code,
             effectiveWeight,
             pieceQuantity,
+            printBaseCost,
             totalMaterialCost,
             materialCostPerPiece,
             totalElectricityCost,
@@ -510,16 +513,17 @@
 
     /**
      * Simulador inverso de Precio Objetivo: dado un precio de venta deseado,
-     * devuelve ganancia neta y margen real tanto directo como por MercadoLibre.
+     * devuelve ganancia neta y margen equivalente sobre material + electricidad.
      */
-    function simulateTargetPrice({ targetPrice, totalCost, mlCommission = 13, shippingCost = 0 }) {
+    function simulateTargetPrice({ targetPrice, totalCost, printBaseCost, mlCommission = 13, shippingCost = 0 }) {
+        const marginDenom = printBaseCost > 0 ? printBaseCost : totalCost;
         const directProfit = targetPrice - totalCost;
-        const directMarginPct = totalCost > 0 ? (directProfit / totalCost) * 100 : 0;
+        const directMarginPct = marginDenom > 0 ? (directProfit / marginDenom) * 100 : 0;
 
         const mlFee = targetPrice * (mlCommission / 100);
         const mlNetRevenue = targetPrice - mlFee - shippingCost;
         const mlProfit = mlNetRevenue - totalCost;
-        const mlMarginPct = totalCost > 0 ? (mlProfit / totalCost) * 100 : 0;
+        const mlMarginPct = marginDenom > 0 ? (mlProfit / marginDenom) * 100 : 0;
 
         return {
             targetPrice,
@@ -993,6 +997,7 @@
         const sim = simulateTargetPrice({
             targetPrice: val,
             totalCost: res.totalCost,
+            printBaseCost: res.printBaseCost,
             mlCommission: mlComm,
             shippingCost: ship
         });
@@ -1025,6 +1030,7 @@
         const sim = simulateTargetPrice({
             targetPrice: val,
             totalCost: res.totalCost,
+            printBaseCost: res.printBaseCost,
             mlCommission: inputs.mlCommission,
             shippingCost: inputs.includeMercadoLibre ? inputs.shippingCost : 0
         });
