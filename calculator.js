@@ -168,6 +168,7 @@
         multiFilaments: [],
         lastResult: null,
         targetPriceScope: 'unit', // 'unit' | 'plate' (cuando pieceQuantity > 1)
+        fixedTargetPrice: null, // { price: number, scope: 'unit' | 'plate' } | null
         activeRightTab: 'summary',
         preview3d: { yaw: Math.PI / 4, pitch: 0.55, zoom: 1, geometry: null },
         draftPresets: [],
@@ -607,6 +608,61 @@
         };
     }
 
+    /**
+     * Construye un objeto de resultado completo usando un precio objetivo exacto
+     * (sin redondeo comercial -1), recalculando comisión ML, ganancia neta,
+     * margen equivalente y barra de composición.
+     */
+    function buildTargetPriceResult(baseRes, targetPrice, scope = 'unit') {
+        const qty = baseRes.pieceQuantity || 1;
+        const isPerUnit = qty > 1 && scope === 'unit';
+        const platePrice = Math.round((isPerUnit ? targetPrice * qty : targetPrice) * 100) / 100;
+        const unitPrice = platePrice / qty;
+
+        const mlCommAmount = baseRes.includeMercadoLibre
+            ? platePrice * (baseRes.mlCommission / 100)
+            : 0;
+        const netRevenueAfterML = platePrice - mlCommAmount - baseRes.shippingCost;
+        const netProfit = netRevenueAfterML - baseRes.totalCost;
+        const marginDenom = baseRes.printBaseCost > 0 ? baseRes.printBaseCost : baseRes.totalCost;
+        const equivalentMarginPct = marginDenom > 0 ? (netProfit / marginDenom) * 100 : 0;
+
+        const denom = platePrice > 0 ? platePrice : 1;
+        const extrasCost = baseRes.totalConsumablesCost + baseRes.totalLaborCost;
+        const energyAndWear = baseRes.totalElectricityCost + baseRes.totalDepreciationCost;
+        const mlAndShipping = mlCommAmount + baseRes.shippingCost;
+
+        const breakdownSegments = [
+            { key: 'material', label: 'Material', amount: baseRes.totalMaterialCost, color: '#3b82f6' },
+            { key: 'energy', label: 'Energía/Desgaste', amount: energyAndWear, color: '#f59e0b' },
+            { key: 'failure', label: 'Fallas', amount: baseRes.totalFailureCost, color: '#ef4444' },
+            { key: 'extras', label: 'Insumos/M.O.', amount: extrasCost, color: '#8b5cf6' },
+            { key: 'ml', label: 'ML y Envío', amount: mlAndShipping, color: '#06b6d4' },
+            { key: 'profit', label: 'Ganancia', amount: Math.max(0, netProfit), color: '#10b981' }
+        ]
+            .filter((seg) => seg.amount > 0.001)
+            .map((seg) => ({
+                ...seg,
+                pct: (seg.amount / denom) * 100
+            }));
+
+        return {
+            ...baseRes,
+            isTargetOverride: true,
+            targetScope: isPerUnit ? 'unit' : 'plate',
+            discountPercent: 0,
+            discountAmount: 0,
+            basePrice: platePrice - mlCommAmount - baseRes.shippingCost,
+            mlCommissionAmount: mlCommAmount,
+            totalToCharge: platePrice,
+            pricePerPiece: unitPrice,
+            unitPriceNoDiscount: unitPrice,
+            netProfit,
+            equivalentMarginPct,
+            breakdownSegments
+        };
+    }
+
     function buildGroupedPrinterOptionsHtml(includeDetails = true) {
         const groups = new Map();
         for (const p of state.printers) {
@@ -872,7 +928,7 @@
     }
 
     function computeFromInputs(inputs) {
-        return calculateCosts({
+        const res = calculateCosts({
             hoursDecimal: inputs.timeParsed.totalHours,
             materialWeight: inputs.materialWeight,
             materialCostPerKg: inputs.materialCostPerKg,
@@ -894,6 +950,11 @@
             currency: inputs.currency,
             roundingMode: inputs.roundingMode || 'auto'
         });
+
+        if (state.fixedTargetPrice && state.fixedTargetPrice.price > 0) {
+            return buildTargetPriceResult(res, state.fixedTargetPrice.price, state.fixedTargetPrice.scope);
+        }
+        return res;
     }
 
     // --- Renderizado de resultados, escala mayorista y simulador inverso ---
@@ -992,7 +1053,17 @@
             inputs.roundingMode || 'auto'
         );
 
+        const targetBannerHtml = res.isTargetOverride
+            ? `
+                <div class="target-override-banner">
+                    <span><i class="fas fa-bullseye mr-1 text-primary"></i>Precio objetivo exacto activo (margen eq. ${res.equivalentMarginPct.toFixed(1)}%)</span>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" id="btn-clear-fixed-target">Quitar</button>
+                </div>
+            `
+            : '';
+
         resultsEl.innerHTML = `
+            ${targetBannerHtml}
             <div class="price-hero">
                 <div class="price-hero-label">Precio final a cobrar (${res.pieceQuantity} ${plural})</div>
                 <div class="price-hero-amount">${fmt(res.totalToCharge)}</div>
@@ -1003,7 +1074,7 @@
                     </div>
                     <div class="hero-kpi-item">
                         <span class="hero-kpi-label">Ganancia neta</span>
-                        <span class="hero-kpi-val text-success">${fmt(res.netProfit)}</span>
+                        <span class="hero-kpi-val ${res.netProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(res.netProfit)}</span>
                     </div>
                     ${
                         res.pieceQuantity > 1
@@ -1012,8 +1083,8 @@
                                    <span class="hero-kpi-val">${fmt(res.pricePerPiece)}</span>
                                </div>`
                             : `<div class="hero-kpi-item">
-                                   <span class="hero-kpi-label">Margen base</span>
-                                   <span class="hero-kpi-val">${inputs.profitMargin}%</span>
+                                   <span class="hero-kpi-label">${res.isTargetOverride ? 'Margen real' : 'Margen base'}</span>
+                                   <span class="hero-kpi-val">${res.isTargetOverride ? res.equivalentMarginPct.toFixed(1) : inputs.profitMargin}%</span>
                                </div>`
                     }
                 </div>
@@ -1041,6 +1112,12 @@
                 </tbody>
             </table>
         `;
+
+        document.getElementById('btn-clear-fixed-target')?.addEventListener('click', () => {
+            state.fixedTargetPrice = null;
+            updateLivePreview();
+            showNotification('Volviste al cálculo normal por porcentaje de ganancia', 'info');
+        });
 
         document.getElementById('quick-compare-direct')?.addEventListener('click', () => {
             const mlToggle = document.getElementById('ml-toggle');
@@ -1140,11 +1217,13 @@
         const inputEl = document.getElementById('target-price-input');
         const outEl = document.getElementById('target-price-output');
         const applyBtn = document.getElementById('btn-apply-target-margin');
+        const quoteActions = document.getElementById('target-quote-actions');
         if (!inputEl || !outEl || !applyBtn) return;
 
         if (!state.lastResult) {
             outEl.innerHTML = '';
             applyBtn.disabled = true;
+            if (quoteActions) quoteActions.style.display = 'none';
             return;
         }
 
@@ -1155,9 +1234,10 @@
         if (!Number.isFinite(val) || val <= 0) {
             outEl.innerHTML =
                 res.pieceQuantity > 1
-                    ? `<small class="text-muted">Escribí un precio ${state.targetPriceScope === 'unit' ? 'por unidad' : `para toda la placa (${res.pieceQuantity} u.)`} para simular tu ganancia real.</small>`
-                    : '<small class="text-muted">Escribí un precio de venta para simular tu ganancia real.</small>';
+                    ? `<small class="text-muted">Escribí un precio ${state.targetPriceScope === 'unit' ? 'por unidad' : `para toda la placa (${res.pieceQuantity} u.)`} para simular y presupuestar a ese valor exacto.</small>`
+                    : '<small class="text-muted">Escribí un precio de venta para simular y presupuestar a ese valor exacto.</small>';
             applyBtn.disabled = true;
+            if (quoteActions) quoteActions.style.display = 'none';
             return;
         }
 
@@ -1175,6 +1255,7 @@
 
         const fmt = (v) => formatMoney(v, res.currency);
         applyBtn.disabled = false;
+        if (quoteActions) quoteActions.style.display = 'flex';
 
         const equivLine =
             res.pieceQuantity > 1
@@ -1230,32 +1311,28 @@
         `;
     }
 
-    function applyTargetPriceMargin() {
-        if (!state.lastResult) return;
+    function getTargetQuoteOverride() {
+        if (!state.lastResult) return null;
         const val = parseFloat(document.getElementById('target-price-input')?.value);
-        if (!Number.isFinite(val) || val <= 0) return;
-
+        if (!Number.isFinite(val) || val <= 0) return null;
         const { res, inputs } = state.lastResult;
-        const sim = simulateTargetPrice({
-            targetPrice: val,
-            totalCost: res.totalCost,
-            printBaseCost: res.printBaseCost,
-            pieceQuantity: res.pieceQuantity,
-            scope: state.targetPriceScope,
-            mlCommission: inputs.mlCommission,
-            shippingCost: inputs.includeMercadoLibre ? inputs.shippingCost : 0
-        });
+        const targetRes = buildTargetPriceResult(res, val, state.targetPriceScope);
+        return { res: targetRes, inputs };
+    }
 
-        const chosenMargin = inputs.includeMercadoLibre ? sim.mlMarginPct : sim.directMarginPct;
-        if (chosenMargin < 0) {
-            showNotification('Ese precio está por debajo de tu costo total (margen negativo)', 'warning');
-            return;
-        }
+    function applyTargetPriceMargin() {
+        const override = getTargetQuoteOverride();
+        if (!override) return;
 
-        document.getElementById('discount-percent').value = 0;
-        document.getElementById('profit-margin').value = Math.round(chosenMargin * 10) / 10;
+        const val = parseFloat(document.getElementById('target-price-input')?.value);
+        state.fixedTargetPrice = { price: val, scope: state.targetPriceScope };
         updateLivePreview();
-        showNotification(`Margen ajustado a ${chosenMargin.toFixed(1)}%`, 'success');
+
+        if (override.res.netProfit < 0) {
+            showNotification('Precio objetivo fijado (atención: está por debajo de tu costo total)', 'warning');
+        } else {
+            showNotification(`Precio objetivo exacto fijado (${formatMoney(override.res.totalToCharge, override.res.currency)})`, 'success');
+        }
     }
 
     function updateLivePreview() {
@@ -1339,12 +1416,7 @@
     }
 
     // --- Carrito / Presupuesto Multipieza ---
-    function addCurrentToCart() {
-        const inputs = readFormInputs();
-        if (!validateInputs(inputs, true)) return;
-        const res = computeFromInputs(inputs);
-        renderResultsPanel(res, inputs);
-
+    function addResultToCart(res, inputs) {
         const materialSummary = inputs.useMultiFilament
             ? Array.from(new Set(inputs.filaments.map((f) => f.type))).join(', ')
             : state.currentGcode?.materialType || '';
@@ -1368,7 +1440,15 @@
         state.cart.push(item);
         saveCartSafe();
         renderCart();
-        showNotification(`"${item.name}" agregado al pedido multipieza`, 'success');
+        showNotification(`"${item.name}" agregado al pedido multipieza (${formatMoney(item.totalPrice, item.currency)})`, 'success');
+    }
+
+    function addCurrentToCart() {
+        const inputs = readFormInputs();
+        if (!validateInputs(inputs, true)) return;
+        const res = computeFromInputs(inputs);
+        renderResultsPanel(res, inputs);
+        addResultToCart(res, inputs);
     }
 
     function saveCartSafe() {
@@ -1737,9 +1817,10 @@
         return lines;
     }
 
-    function buildClientSummaryText() {
-        if (!state.lastResult) return '';
-        const { res, inputs } = state.lastResult;
+    function buildClientSummaryText(customPayload = null) {
+        const payload = customPayload || state.lastResult;
+        if (!payload) return '';
+        const { res, inputs } = payload;
         const fmt = (v) => formatMoney(v, res.currency);
         const title = inputs.budgetName || 'Impresión 3D personalizada';
         const plural = res.pieceQuantity > 1 ? 'piezas' : 'pieza';
@@ -1885,14 +1966,15 @@
         doc.text(`Presupuesto valido por ${days} dias${notes}`, margin, fy);
     }
 
-    function exportClientPDF() {
-        if (!state.lastResult) return;
+    function exportClientPDF(customPayload = null) {
+        const payload = customPayload || state.lastResult;
+        if (!payload) return;
         if (!global.jspdf || !global.jspdf.jsPDF) {
             showNotification('La librería jsPDF no está disponible', 'danger');
             return;
         }
 
-        const { res, inputs } = state.lastResult;
+        const { res, inputs } = payload;
         const fmt = (v) => formatMoney(v, res.currency);
         const { jsPDF } = global.jspdf;
         const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -2619,6 +2701,7 @@
             state.currentGcode = null;
             state.multiFilaments = [];
             state.activePresetId = null;
+            state.fixedTargetPrice = null;
             renderPresetButtons();
 
             const summaryEl = document.getElementById('gcode-summary');
@@ -2951,18 +3034,40 @@
                 });
             });
 
-            // Simulador Precio Objetivo (por unidad o toda la placa)
+            // Simulador Precio Objetivo (por unidad o toda la placa + presupuestar directo)
             document.getElementById('target-price-input')?.addEventListener('input', updateTargetPriceSimulator);
             document.getElementById('btn-apply-target-margin')?.addEventListener('click', applyTargetPriceMargin);
             document.querySelectorAll('#target-scope-toggle button').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     state.targetPriceScope = btn.dataset.scope === 'plate' ? 'plate' : 'unit';
-                    updateTargetPriceSimulator();
+                    if (state.fixedTargetPrice) {
+                        state.fixedTargetPrice.scope = state.targetPriceScope;
+                        updateLivePreview();
+                    } else {
+                        updateTargetPriceSimulator();
+                    }
                 });
             });
 
+            document.getElementById('btn-target-pdf')?.addEventListener('click', () => {
+                const override = getTargetQuoteOverride();
+                if (override) exportClientPDF(override);
+            });
+            document.getElementById('btn-target-copy')?.addEventListener('click', () => {
+                const override = getTargetQuoteOverride();
+                if (override) copyTextToClipboard(buildClientSummaryText(override), 'Presupuesto con precio objetivo copiado');
+            });
+            document.getElementById('btn-target-wa')?.addEventListener('click', () => {
+                const override = getTargetQuoteOverride();
+                if (override) openWhatsAppWithText(buildClientSummaryText(override));
+            });
+            document.getElementById('btn-target-cart')?.addEventListener('click', () => {
+                const override = getTargetQuoteOverride();
+                if (override) addResultToCart(override.res, override.inputs);
+            });
+
             // Exportación pieza actual
-            document.getElementById('btn-export-pdf')?.addEventListener('click', exportClientPDF);
+            document.getElementById('btn-export-pdf')?.addEventListener('click', () => exportClientPDF());
             document.getElementById('btn-copy-summary')?.addEventListener('click', () =>
                 copyTextToClipboard(buildClientSummaryText(), 'Resumen copiado al portapapeles')
             );
@@ -3326,6 +3431,7 @@
     const CalculatorCore = {
         calculateCosts,
         simulateTargetPrice,
+        buildTargetPriceResult,
         matchPrinterProfile,
         getPrinterDepreciationPerHour,
         parseTimeInput,

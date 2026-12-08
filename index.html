@@ -405,10 +405,24 @@
                                         </div>
                                         <input type="number" id="target-price-input" class="form-control" placeholder="¿Y si lo vendo a...?" min="0" step="any">
                                         <div class="input-group-append">
-                                            <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled data-toggle="tooltip" title="Ajusta automáticamente tu 'Ganancia base (%)' para que el precio final coincida con tu precio objetivo.">Aplicar margen</button>
+                                            <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled data-toggle="tooltip" title="Fija este precio objetivo exacto en el resumen principal (sin redondeo comercial) para guardar o presupuestar con él.">Fijar precio</button>
                                         </div>
                                     </div>
                                     <div id="target-price-output"></div>
+                                    <div id="target-quote-actions" class="target-quote-actions mt-2" style="display: none;">
+                                        <button type="button" class="btn btn-outline-primary btn-xs flex-fill" id="btn-target-pdf" data-tooltip="Descarga un presupuesto PDF para el cliente usando exactamente este precio objetivo.">
+                                            <i class="fas fa-file-pdf mr-1"></i>PDF
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary btn-xs flex-fill" id="btn-target-copy" data-tooltip="Copia el resumen del presupuesto listo para enviar usando este precio objetivo exacto.">
+                                            <i class="fas fa-copy mr-1"></i>Copiar
+                                        </button>
+                                        <button type="button" class="btn btn-success btn-xs flex-fill" id="btn-target-wa" data-tooltip="Abre WhatsApp con el presupuesto armado a este precio objetivo exacto.">
+                                            <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+                                        </button>
+                                        <button type="button" class="btn btn-outline-info btn-xs flex-fill" id="btn-target-cart" data-tooltip="Agrega esta pieza al Pedido Multipieza con este precio objetivo exacto.">
+                                            <i class="fas fa-cart-plus mr-1"></i>+ Pedido
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <!-- Botones de exportación pieza actual -->

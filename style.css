@@ -892,6 +892,34 @@ body.light-mode .hero-kpi-item {
     border-color: rgba(239, 68, 68, 0.5);
 }
 
+.target-quote-actions {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.btn-xs {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    border-radius: 6px;
+}
+
+.target-override-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    background-color: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 0.38rem 0.65rem;
+    margin-bottom: 0.7rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
 .export-actions {
     display: flex;
     gap: 0.45rem;
