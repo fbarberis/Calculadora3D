@@ -24,61 +24,63 @@
                 </div>
             </div>
             <div class="card-body">
-                <div id="gcode-drop-zone" class="mb-4">
-                    <div class="text-center p-4 border-dashed">
+                <div id="gcode-drop-zone" class="mb-3">
+                    <div class="text-center p-4 w-100">
                         <div id="drop-content">
                             <i class="fas fa-file-upload fa-2x mb-2"></i>
-                            <p>Arrastra tu archivo .gcode aquí o <label for="gcode-input" class="text-primary" style="cursor: pointer;">selecciona un archivo</label></p>
-                            <input type="file" id="gcode-input" accept=".gcode" style="display: none;">
+                            <p class="mb-1">Arrastra tu archivo G-code aquí o <label for="gcode-input" class="text-primary mb-0" style="cursor: pointer;">selecciona un archivo</label></p>
+                            <small class="text-muted">Compatible con PrusaSlicer, OrcaSlicer, Bambu Studio, Cura, Creality Print, Simplify3D, ideaMaker y otros (.gcode, .gco, .g)</small>
+                            <input type="file" id="gcode-input" accept=".gcode,.gco,.g" style="display: none;">
                         </div>
                         <div id="loading-indicator" style="display: none;">
                             <div class="spinner-border text-primary" role="status">
                                 <span class="sr-only">Analizando archivo...</span>
                             </div>
-                            <p class="mt-2">Analizando archivo G-code...</p>
+                            <p class="mt-2 mb-0">Analizando archivo G-code...</p>
                         </div>
                     </div>
                 </div>
+                <div id="gcode-summary" class="gcode-summary mb-4" style="display: none;"></div>
 
-                <form id="cost-calculator">
+                <form id="cost-calculator" novalidate>
                     <div class="form-group">
                         <label for="budget-name">Nombre del presupuesto</label>
                         <input type="text" class="form-control" id="budget-name" placeholder="Ej: Pieza Cliente X" data-toggle="tooltip" data-placement="right" title="Ingresa un nombre para identificar este presupuesto">
                     </div>
                     <div class="form-group">
                         <label for="material-cost">Costo del material (ARS$ por kg)</label>
-                        <input type="number" class="form-control" id="material-cost" value="19000" data-toggle="tooltip" data-placement="right" title="Ingresa el costo por kilogramo del filamento">
+                        <input type="number" class="form-control" id="material-cost" value="19000" min="0" step="any" data-toggle="tooltip" data-placement="right" title="Ingresa el costo por kilogramo del filamento">
                     </div>
                     <div class="form-group">
                         <label for="material-weight">Peso del material (gramos)</label>
-                        <input type="number" class="form-control" id="material-weight" value="0" data-toggle="tooltip" data-placement="right" title="Ingresa el peso del material utilizado en gramos">
+                        <input type="number" class="form-control" id="material-weight" value="0" min="0" step="any" data-toggle="tooltip" data-placement="right" title="Ingresa el peso del material utilizado en gramos">
                     </div>
                     <div class="form-group">
                         <label for="print-time">Tiempo de impresión (HH:MM:SS)</label>
-                        <input type="text" class="form-control" id="print-time" value="00:00:00" 
-                               pattern="[0-9]{2}:[0-9]{2}:[0-9]{2}"
-                               data-toggle="tooltip" data-placement="right" 
+                        <input type="text" class="form-control" id="print-time" value="00:00:00"
+                               pattern="[0-9]+:[0-5][0-9]:[0-5][0-9]"
+                               data-toggle="tooltip" data-placement="right"
                                title="Formato: HH:MM:SS (ejemplo: 01:30:00 para 1 hora y 30 minutos)">
                     </div>
                     <div class="form-group">
                         <label for="printer-wattage">Consumo de la impresora (watts)</label>
-                        <input type="number" class="form-control" id="printer-wattage" value="120">
+                        <input type="number" class="form-control" id="printer-wattage" value="120" min="0" step="any">
                     </div>
                     <div class="form-group">
                         <label for="electricity-cost">Costo de la electricidad (ARS$ por kWh)</label>
-                        <input type="number" class="form-control" id="electricity-cost" value="450">
+                        <input type="number" class="form-control" id="electricity-cost" value="450" min="0" step="any">
                     </div>
                     <div class="form-group">
                         <label for="consumables-cost">Costo de insumos (ARS$)</label>
-                        <input type="number" class="form-control" id="consumables-cost" value="0">
+                        <input type="number" class="form-control" id="consumables-cost" value="0" min="0" step="any" data-toggle="tooltip" data-placement="right" title="Imanes, tornillos, pegamento, llaveros, empaque, etc. (total del pedido)">
                     </div>
                     <div class="form-group">
                         <label for="error-margin">Margen de error (%)</label>
-                        <input type="number" class="form-control" id="error-margin" value="10">
+                        <input type="number" class="form-control" id="error-margin" value="10" min="0" step="any">
                     </div>
                     <div class="form-group">
                         <label for="profit-margin">Margen de ganancia base (%)</label>
-                        <input type="number" class="form-control" id="profit-margin" value="400">
+                        <input type="number" class="form-control" id="profit-margin" value="400" min="0" step="any">
                     </div>
 
                     <hr>
@@ -94,11 +96,11 @@
                     <div id="ml-options" style="display: none;">
                         <div class="form-group">
                             <label for="ml-commission">Comisión de MercadoLibre (%)</label>
-                            <input type="number" class="form-control" id="ml-commission" value="13" data-toggle="tooltip" title="Comisión estándar de MercadoLibre">
+                            <input type="number" class="form-control" id="ml-commission" value="13" min="0" max="99.9" step="any" data-toggle="tooltip" title="Comisión sobre el precio final de publicación en MercadoLibre">
                         </div>
                         <div class="form-group">
                             <label for="shipping-cost">Costo de envío (ARS$)</label>
-                            <input type="number" class="form-control" id="shipping-cost" value="0" data-toggle="tooltip" title="Costo de envío estimado">
+                            <input type="number" class="form-control" id="shipping-cost" value="0" min="0" step="any" data-toggle="tooltip" title="Costo de envío a tu cargo">
                         </div>
                     </div>
 
@@ -109,9 +111,9 @@
                         <input type="checkbox" class="custom-control-input" id="quantity-toggle">
                         <label class="custom-control-label" for="quantity-toggle">Calcular por cantidad de piezas</label>
                     </div>
-                    <div class="form-group" id="quantity-input-group">
+                    <div class="form-group" id="quantity-input-group" style="display: none;">
                         <label for="piece-quantity">Cantidad de piezas</label>
-                        <input type="number" class="form-control" id="piece-quantity" value="1">
+                        <input type="number" class="form-control" id="piece-quantity" value="1" min="1" step="1">
                     </div>
 
                     <div class="btn-group w-100 mb-3">
@@ -130,6 +132,7 @@
             </div>
         </div>
     </div>
+    <script src="gcode-parser.js"></script>
     <script src="calculator.js"></script>
     <div id="paulo-container" class="paulo-container">
         <img src="paulo.jpg" alt="Paulo">
