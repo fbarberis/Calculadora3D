@@ -450,8 +450,14 @@
                 <button type="button" class="custom-modal-close" id="close-printers-modal" aria-label="Cerrar">&times;</button>
             </div>
             <div class="custom-modal-body">
-                <p class="text-muted small mb-3">La amortización por hora se calcula automáticamente dividiendo <strong>Precio del equipo / Horas de vida útil</strong>. Los consumos están basados en impresión promedio real de PLA.</p>
-                <div id="printers-editor-list" class="mb-3"></div>
+                <p class="text-muted small mb-2">La amortización por hora se calcula automáticamente dividiendo <strong>Precio del equipo / Horas de vida útil</strong> (por defecto 3.500 h). Los consumos están basados en impresión promedio real de PLA.</p>
+                <div class="input-group input-group-sm mb-3">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                    </div>
+                    <input type="text" id="printers-modal-search" class="form-control" placeholder="Filtrar impresora por marca o modelo...">
+                </div>
+                <div id="printers-editor-list" class="mb-3" style="max-height: 320px; overflow-y: auto;"></div>
 
                 <div class="add-preset-box">
                     <h6 class="mb-2"><i class="fas fa-plus-circle mr-1"></i>Agregar nueva impresora</h6>
@@ -702,6 +708,7 @@
         </div>
     </div>
 
+    <script src="printers-catalog.js"></script>
     <script src="gcode-parser.js"></script>
     <script src="calculator.js"></script>
 </body>

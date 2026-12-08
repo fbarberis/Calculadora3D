@@ -1,8 +1,9 @@
-const CACHE_NAME = 'calculadora3d-v7';
+const CACHE_NAME = 'calculadora3d-v8';
 const LOCAL_ASSETS = [
     './',
     './index.html',
     './style.css',
+    './printers-catalog.js',
     './gcode-parser.js',
     './calculator.js',
     './manifest.webmanifest',

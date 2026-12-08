@@ -19,65 +19,12 @@
         { id: 'tpu', name: 'TPU', cost: 28000, printerWattage: 120, errorMargin: 10 }
     ];
 
-    // Perfiles investigados con consumos promedio reales en impresión PLA y precios de referencia en ARS
-    const DEFAULT_PRINTERS = [
-        {
-            id: 'default-avg',
-            name: 'Perfil Promedio (Genérica / Otra)',
-            watts: 120,
-            price: 750000,
-            lifespanHours: 3500,
-            notes: '220×220×250 mm · Promedio FDM estándar'
-        },
-        {
-            id: 'bambu-a1',
-            name: 'Bambu Lab A1',
-            watts: 95,
-            price: 920000,
-            lifespanHours: 3500,
-            notes: '256×256×256 mm · ~95W prom. PLA (sola; ~1.38M con AMS Lite)'
-        },
-        {
-            id: 'bambu-a1-mini',
-            name: 'Bambu Lab A1 mini',
-            watts: 75,
-            price: 550000,
-            lifespanHours: 3500,
-            notes: '180×180×180 mm · ~75W prom. PLA (sola; ~980k con AMS Lite)'
-        },
-        {
-            id: 'anycubic-kobra-3',
-            name: 'Anycubic Kobra 3',
-            watts: 125,
-            price: 1050000,
-            lifespanHours: 3500,
-            notes: '250×250×260 mm · ~125W prom. PLA · Alta velocidad / ACE Pro'
-        },
-        {
-            id: 'anycubic-kobra-s1',
-            name: 'Anycubic Kobra S1',
-            watts: 135,
-            price: 1300000,
-            lifespanHours: 3500,
-            notes: '250×250×250 mm · ~135W prom. PLA · CoreXY cerrada / ACE Pro'
-        },
-        {
-            id: 'flashforge-ad5x',
-            name: 'Flashforge AD5X',
-            watts: 130,
-            price: 890000,
-            lifespanHours: 3500,
-            notes: '220×220×220 mm · ~130W prom. PLA · CoreXY multicolor IFS'
-        },
-        {
-            id: 'anycubic-kobra-x',
-            name: 'Anycubic Kobra X',
-            watts: 105,
-            price: 950000,
-            lifespanHours: 3500,
-            notes: '260×260×260 mm · ~105W prom. PLA · Multicolor ACE Gen 2'
-        }
-    ];
+    // Cargar catálogo de impresoras desde printers-catalog.js (browser o Node)
+    const _PrintersCatalog =
+        global.PrintersCatalog ||
+        (typeof require === 'function' ? require('./printers-catalog.js') : { PRINTER_CATALOG_VERSION: 2, DEFAULT_PRINTERS: [] });
+    const PRINTER_CATALOG_VERSION = _PrintersCatalog.PRINTER_CATALOG_VERSION || 2;
+    const DEFAULT_PRINTERS = _PrintersCatalog.DEFAULT_PRINTERS || [];
 
     const DEFAULT_BRANDING = {
         name: '',
@@ -157,9 +104,28 @@
 
     function loadPrinters() {
         const parsed = loadJsonStorage('printerProfiles', null);
+        const savedVersion = parseInt(safeStorageGet('printerCatalogVersion', '1'), 10) || 1;
         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.filter((p) => p && p.name);
+            const valid = parsed.filter((p) => p && p.name);
+            // Si hay nuevas impresoras en el catálogo oficial, fusionarlas sin pisar las editadas por el usuario
+            if (savedVersion < PRINTER_CATALOG_VERSION) {
+                const existingIds = new Set(valid.map((p) => p.id));
+                const merged = valid.map((p) => {
+                    const def = DEFAULT_PRINTERS.find((d) => d.id === p.id);
+                    return def ? { brand: def.brand, aliases: def.aliases, ...p } : p;
+                });
+                for (const def of DEFAULT_PRINTERS) {
+                    if (!existingIds.has(def.id)) {
+                        merged.push({ ...def });
+                    }
+                }
+                safeStorageSet('printerProfiles', JSON.stringify(merged));
+                safeStorageSet('printerCatalogVersion', String(PRINTER_CATALOG_VERSION));
+                return merged;
+            }
+            return valid;
         }
+        safeStorageSet('printerCatalogVersion', String(PRINTER_CATALOG_VERSION));
         return DEFAULT_PRINTERS.map((p) => ({ ...p }));
     }
 
@@ -295,34 +261,30 @@
             .filter((p) => p.id !== 'default-avg')
             .map((p) => {
                 const normName = normalizePrinterText(p.name);
-                // También quitar marca común para comparar el modelo corto (ej. "a1 mini", "kobra s1", "ad5x")
                 const shortModel = normName
-                    .replace(/^(?:bambu lab|anycubic|flashforge|creality|prusa|elegoo|qidi)\s+/, '')
+                    .replace(/^(?:bambu lab|anycubic|flashforge|creality|prusa|elegoo|qidi|artillery|sovol|hellbot)\s+/, '')
                     .trim();
-                return { printer: p, normName, shortModel };
-            })
-            // Ordenar por nombre más largo/específico primero ("bambu lab a1 mini" antes que "bambu lab a1")
-            .sort((a, b) => b.normName.length - a.normName.length || b.shortModel.length - a.shortModel.length);
+                const normAliases = Array.isArray(p.aliases)
+                    ? p.aliases.map(normalizePrinterText).filter(Boolean)
+                    : [];
+                const keys = Array.from(new Set([normName, shortModel, ...normAliases].filter((k) => k.length >= 2)));
+                return { printer: p, keys };
+            });
+
+        // Aplanar todos los patrones de búsqueda y ordenar del más largo/específico al más corto
+        const matchRules = [];
+        for (const c of candidates) {
+            for (const key of c.keys) {
+                matchRules.push({ printer: c.printer, key });
+            }
+        }
+        matchRules.sort((a, b) => b.key.length - a.key.length);
 
         const paddedDetected = ` ${normDetected} `;
 
-        // 1. Coincidencia exacta o de nombre completo con límites de palabra
-        for (const c of candidates) {
-            if (normDetected === c.normName || paddedDetected.includes(` ${c.normName} `)) {
-                return { printer: c.printer, matched: true };
-            }
-        }
-
-        // 2. Coincidencia exacta o con límites de palabra por modelo corto (ej. "Kobra S1", "A1 mini", "AD5X")
-        const byShortDesc = candidates
-            .slice()
-            .sort((a, b) => b.shortModel.length - a.shortModel.length);
-        for (const c of byShortDesc) {
-            if (
-                c.shortModel.length >= 2 &&
-                (normDetected === c.shortModel || paddedDetected.includes(` ${c.shortModel} `))
-            ) {
-                return { printer: c.printer, matched: true };
+        for (const rule of matchRules) {
+            if (normDetected === rule.key || paddedDetected.includes(` ${rule.key} `)) {
+                return { printer: rule.printer, matched: true };
             }
         }
 
@@ -594,6 +556,29 @@
         };
     }
 
+    function buildGroupedPrinterOptionsHtml(includeDetails = true) {
+        const groups = new Map();
+        for (const p of state.printers) {
+            const brand = p.brand || 'Personalizadas';
+            if (!groups.has(brand)) groups.set(brand, []);
+            groups.get(brand).push(p);
+        }
+
+        let html = '';
+        for (const [brand, list] of groups.entries()) {
+            const opts = list
+                .map((p) => {
+                    const label = includeDetails
+                        ? `${p.name} (${p.watts}W · ${formatMoney(getPrinterDepreciationPerHour(p))}/h)`
+                        : p.name;
+                    return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
+                })
+                .join('');
+            html += `<optgroup label="${escapeHtml(brand)}">${opts}</optgroup>`;
+        }
+        return html;
+    }
+
     // --- Perfiles de Impresoras ---
     function renderPrinterSelector() {
         const select = document.getElementById('printer-profile');
@@ -603,12 +588,7 @@
             state.selectedPrinterId = state.printers[0] ? state.printers[0].id : '';
         }
 
-        select.innerHTML = state.printers
-            .map((p) => {
-                const dep = getPrinterDepreciationPerHour(p);
-                return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.watts}W · ${formatMoney(dep)}/h)</option>`;
-            })
-            .join('');
+        select.innerHTML = buildGroupedPrinterOptionsHtml(true);
 
         select.value = state.selectedPrinterId;
         updatePrinterInfoHint();
@@ -2060,6 +2040,8 @@
         const listEl = document.getElementById('printers-editor-list');
         if (!listEl) return;
 
+        const searchQuery = (document.getElementById('printers-modal-search')?.value || '').trim().toLowerCase();
+
         const header = `
             <div class="printer-editor-row preset-editor-header">
                 <span>Impresora</span>
@@ -2073,6 +2055,8 @@
 
         const rows = state.draftPrinters
             .map((p, idx) => {
+                const hay = `${p.name || ''} ${p.brand || ''} ${p.notes || ''}`.toLowerCase();
+                if (searchQuery && !hay.includes(searchQuery)) return '';
                 const dep = getPrinterDepreciationPerHour(p);
                 return `
                     <div class="printer-editor-row" data-pidx="${idx}">
@@ -2089,21 +2073,24 @@
             })
             .join('');
 
-        listEl.innerHTML = header + rows;
+        listEl.innerHTML = header + (rows || '<p class="text-muted small text-center py-2 mb-0">No se encontraron impresoras con ese filtro.</p>');
 
         listEl.querySelectorAll('.printer-editor-row[data-pidx]').forEach((row) => {
-            const updateDepLabel = () => {
-                const price = Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0);
-                const hrs = Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 1);
-                row.querySelector('.pr-edit-dep').textContent = formatMoney(price / hrs);
+            const idx = parseInt(row.dataset.pidx, 10);
+            const syncSingle = () => {
+                const target = state.draftPrinters[idx];
+                if (!target) return;
+                target.name = row.querySelector('.pr-edit-name').value.trim() || target.name;
+                target.watts = Math.max(0, parseFloat(row.querySelector('.pr-edit-watts').value) || 0);
+                target.price = Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0);
+                target.lifespanHours = Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3500);
+                row.querySelector('.pr-edit-dep').textContent = formatMoney(target.price / target.lifespanHours);
             };
-            row.querySelector('.pr-edit-price').addEventListener('input', updateDepLabel);
-            row.querySelector('.pr-edit-hours').addEventListener('input', updateDepLabel);
+            row.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', syncSingle));
         });
 
         listEl.querySelectorAll('.pr-delete-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                syncDraftPrintersFromDOM();
                 const idx = parseInt(btn.dataset.pidx, 10);
                 if (state.draftPrinters.length > 1) {
                     state.draftPrinters.splice(idx, 1);
@@ -2116,19 +2103,15 @@
     function syncDraftPrintersFromDOM() {
         const listEl = document.getElementById('printers-editor-list');
         if (!listEl) return;
-        const updated = [];
-        listEl.querySelectorAll('.printer-editor-row[data-pidx]').forEach((row, idx) => {
-            const orig = state.draftPrinters[idx] || { id: `printer-${Date.now()}-${idx}`, notes: '' };
-            updated.push({
-                id: orig.id,
-                name: row.querySelector('.pr-edit-name').value.trim() || orig.name,
-                watts: Math.max(0, parseFloat(row.querySelector('.pr-edit-watts').value) || 0),
-                price: Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0),
-                lifespanHours: Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3500),
-                notes: orig.notes || ''
-            });
+        listEl.querySelectorAll('.printer-editor-row[data-pidx]').forEach((row) => {
+            const idx = parseInt(row.dataset.pidx, 10);
+            const orig = state.draftPrinters[idx];
+            if (!orig) return;
+            orig.name = row.querySelector('.pr-edit-name').value.trim() || orig.name;
+            orig.watts = Math.max(0, parseFloat(row.querySelector('.pr-edit-watts').value) || 0);
+            orig.price = Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0);
+            orig.lifespanHours = Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3500);
         });
-        state.draftPrinters = updated;
     }
 
     // --- Historial ---
@@ -2404,9 +2387,7 @@
     function fillSettingsModalFields(s) {
         const defPrinterSel = document.getElementById('def-printer-id');
         if (defPrinterSel) {
-            defPrinterSel.innerHTML = state.printers
-                .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
-                .join('');
+            defPrinterSel.innerHTML = buildGroupedPrinterOptionsHtml(false);
             defPrinterSel.value = state.printers.some((p) => p.id === s.printerId)
                 ? s.printerId
                 : state.printers[0]?.id || '';
@@ -2662,9 +2643,12 @@
             // Modal Impresoras
             document.getElementById('edit-printers-btn')?.addEventListener('click', () => {
                 state.draftPrinters = state.printers.map((p) => ({ ...p }));
+                const searchEl = document.getElementById('printers-modal-search');
+                if (searchEl) searchEl.value = '';
                 renderPrintersEditorRows();
                 openModal('printers-modal');
             });
+            document.getElementById('printers-modal-search')?.addEventListener('input', renderPrintersEditorRows);
             document.getElementById('btn-cancel-printers')?.addEventListener('click', closeAllModals);
             document.getElementById('btn-reset-printers')?.addEventListener('click', () => {
                 state.draftPrinters = DEFAULT_PRINTERS.map((p) => ({ ...p }));

@@ -94,7 +94,8 @@
         C11: 'Bambu Lab P1P',
         C12: 'Bambu Lab P1S',
         'BL-P001': 'Bambu Lab X1 Carbon',
-        C13: 'Bambu Lab X1E'
+        C13: 'Bambu Lab X1E',
+        O1D: 'Bambu Lab H2D'
     };
 
     function cleanPrinterName(raw) {
