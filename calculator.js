@@ -2354,7 +2354,7 @@
     function showNotification(message, type = 'info') {
         const notification = document.createElement('div');
         notification.className = `alert alert-${type} alert-dismissible fade show position-fixed toast-notification`;
-        notification.style.bottom = '20px';
+        notification.style.top = '20px';
         notification.style.right = '20px';
         notification.style.zIndex = '9999';
         notification.innerHTML = `

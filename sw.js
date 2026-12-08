@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calculadora3d-v3';
+const CACHE_NAME = 'calculadora3d-v4';
 const LOCAL_ASSETS = [
     './',
     './index.html',
@@ -34,19 +34,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
 
+    // Network-first: siempre trae la última versión si hay internet y cae al caché cuando está offline
     event.respondWith(
-        caches.match(event.request).then((cached) => {
-            const networkFetch = fetch(event.request)
-                .then((response) => {
-                    if (response && response.status === 200) {
-                        const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-                    }
-                    return response;
-                })
-                .catch(() => cached);
-
-            return cached || networkFetch;
-        })
+        fetch(event.request)
+            .then((response) => {
+                if (response && response.status === 200) {
+                    const copy = response.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                }
+                return response;
+            })
+            .catch(() => caches.match(event.request))
     );
 });
