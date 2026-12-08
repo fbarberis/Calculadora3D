@@ -13,10 +13,10 @@
     };
 
     const DEFAULT_PRESETS = [
-        { id: 'pla', name: 'PLA', cost: 19000, printerWattage: 120, errorMargin: 10 },
-        { id: 'petg', name: 'PETG', cost: 22000, printerWattage: 150, errorMargin: 15 },
-        { id: 'abs', name: 'ABS', cost: 20000, printerWattage: 180, errorMargin: 20 },
-        { id: 'tpu', name: 'TPU', cost: 28000, printerWattage: 120, errorMargin: 15 }
+        { id: 'pla', name: 'PLA', cost: 19000, printerWattage: 120, errorMargin: 5 },
+        { id: 'petg', name: 'PETG', cost: 22000, printerWattage: 150, errorMargin: 10 },
+        { id: 'abs', name: 'ABS', cost: 20000, printerWattage: 180, errorMargin: 15 },
+        { id: 'tpu', name: 'TPU', cost: 28000, printerWattage: 120, errorMargin: 10 }
     ];
 
     function safeStorageGet(key, fallback) {
@@ -64,7 +64,6 @@
         presets: loadPresets(),
         activePresetId: null,
         currency: CURRENCIES[safeStorageGet('selectedCurrency', 'ARS')] ? safeStorageGet('selectedCurrency', 'ARS') : 'ARS',
-        pauloEnabled: safeStorageGet('pauloEnabled', 'true') !== 'false',
         theme: safeStorageGet('selectedTheme', 'dark') === 'light' ? 'light' : 'dark',
         currentGcode: null,
         lastResult: null,
@@ -533,12 +532,10 @@
         const res = computeFromInputs(inputs);
         renderResultsPanel(res, inputs);
 
-        if (state.pauloEnabled) {
-            const pauloContainer = document.getElementById('paulo-container');
-            if (pauloContainer) {
-                pauloContainer.classList.add('show');
-                setTimeout(() => pauloContainer.classList.remove('show'), 1000);
-            }
+        const pauloContainer = document.getElementById('paulo-container');
+        if (pauloContainer) {
+            pauloContainer.classList.add('show');
+            setTimeout(() => pauloContainer.classList.remove('show'), 1000);
         }
 
         const calculationData = {
@@ -1156,7 +1153,7 @@
         document.getElementById('depreciation-cost').value = inp.depreciationPerHour ?? 0;
         document.getElementById('consumables-cost').value = inp.consumablesCost ?? 0;
         document.getElementById('labor-cost').value = inp.laborCost ?? 0;
-        document.getElementById('error-margin').value = inp.errorMargin ?? 10;
+        document.getElementById('error-margin').value = inp.errorMargin ?? 5;
         document.getElementById('profit-margin').value = inp.profitMargin ?? 400;
 
         const qtyToggle = document.getElementById('quantity-toggle');
@@ -1268,16 +1265,6 @@
             const currencySelector = document.getElementById('currency-selector');
             if (currencySelector) {
                 currencySelector.addEventListener('change', (e) => setCurrency(e.target.value));
-            }
-
-            // Switch de Paulo
-            const pauloToggle = document.getElementById('paulo-toggle');
-            if (pauloToggle) {
-                pauloToggle.checked = state.pauloEnabled;
-                pauloToggle.addEventListener('change', () => {
-                    state.pauloEnabled = pauloToggle.checked;
-                    safeStorageSet('pauloEnabled', String(state.pauloEnabled));
-                });
             }
 
             // Switch de tema
@@ -1406,7 +1393,7 @@
                         name,
                         cost: Math.max(0, parseFloat(costEl.value) || 19000),
                         printerWattage: Math.max(0, parseFloat(wattsEl.value) || 120),
-                        errorMargin: Math.max(0, parseFloat(errEl.value) || 10)
+                        errorMargin: Math.max(0, parseFloat(errEl.value) || 5)
                     });
 
                     nameEl.value = '';
