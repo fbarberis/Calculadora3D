@@ -2552,7 +2552,11 @@
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof $ !== 'undefined') {
                 $(function () {
-                    $('[data-toggle="tooltip"]').tooltip();
+                    $('[data-toggle="tooltip"]').tooltip({
+                        trigger: 'hover focus',
+                        container: 'body',
+                        boundary: 'window'
+                    });
                 });
             }
 

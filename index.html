@@ -31,7 +31,7 @@
                 </div>
             </div>
             <div class="header-controls">
-                <div class="currency-control" title="Moneda del presupuesto">
+                <div class="currency-control" data-toggle="tooltip" data-placement="bottom" title="Moneda en la que se muestran tus costos y presupuestos finales.">
                     <i class="fas fa-coins text-muted mr-1"></i>
                     <select id="currency-selector" class="form-control form-control-sm form-control-select" aria-label="Moneda">
                         <option value="ARS">ARS$</option>
@@ -42,16 +42,16 @@
                         <option value="UYU">UYU$</option>
                     </select>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-settings-btn" title="Configurar valores por defecto para tus presupuestos">
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-settings-btn" data-toggle="tooltip" data-placement="bottom" title="Guardá tus valores iniciales (impresora, luz, margen, redondeo y ML) para que se carguen siempre automáticamente.">
                     <i class="fas fa-cog mr-1"></i>Config
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-branding-btn" title="Configurar datos de tu marca para PDF y WhatsApp">
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-branding-btn" data-toggle="tooltip" data-placement="bottom" title="Cargá el nombre, logo, contacto y seña de tu emprendimiento para tus PDFs y mensajes de WhatsApp.">
                     <i class="fas fa-store mr-1"></i>Mi Marca
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-backup-btn" title="Exportar/Importar backup JSON e instalar app">
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-backup-btn" data-toggle="tooltip" data-placement="bottom" title="Exportá o restaurá un archivo JSON con tus presets, impresoras, marca e historial, o instalá la app offline.">
                     <i class="fas fa-database mr-1"></i>Backup
                 </button>
-                <div class="custom-control custom-switch header-switch">
+                <div class="custom-control custom-switch header-switch" data-toggle="tooltip" data-placement="bottom" title="Cambiá entre tema oscuro y tema claro.">
                     <input type="checkbox" class="custom-control-input" id="theme-switcher">
                     <label class="custom-control-label" for="theme-switcher">Modo Claro</label>
                 </div>
@@ -65,7 +65,7 @@
                 <!-- Zona de carga G-code -->
                 <div class="app-card mb-4">
                     <div class="app-card-body">
-                        <div id="gcode-drop-zone">
+                        <div id="gcode-drop-zone" data-toggle="tooltip" data-placement="top" title="Arrastrá un archivo laminado (.gcode o .gcode.3mf) para completar automáticamente tiempo, gramos, cantidad de piezas, impresora y vista previa.">
                             <div class="text-center p-3 w-100">
                                 <div id="drop-content">
                                     <i class="fas fa-file-upload fa-2x mb-2 drop-icon"></i>
@@ -99,12 +99,15 @@
                             <!-- Perfil de Impresora -->
                             <div class="form-section">
                                 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap" style="gap: 0.4rem;">
-                                    <h5 class="section-title mb-0"><i class="fas fa-print mr-2"></i>Impresora</h5>
+                                    <h5 class="section-title mb-0">
+                                        <i class="fas fa-print mr-2"></i>Impresora
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Elegí tu impresora para completar automáticamente su consumo eléctrico (watts) y su amortización por hora (precio ÷ 3.500 hs). Al cargar un G-code o .gcode.3mf se detecta sola."></i>
+                                    </h5>
                                     <div class="d-flex" style="gap: 0.4rem;">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-reset-form-defaults" title="Limpiar pieza actual y volver a tus valores por defecto guardados">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-reset-form-defaults" data-toggle="tooltip" title="Limpia la pieza actual y vuelve a cargar tus valores por defecto guardados en Config.">
                                             <i class="fas fa-undo mr-1"></i>Nuevo
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-printers-btn">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-printers-btn" data-toggle="tooltip" title="Editá precios, consumos o vida útil de las 50 impresoras incluidas, o agregá tus propios modelos.">
                                             <i class="fas fa-cog mr-1"></i>Editar impresoras
                                         </button>
                                     </div>
@@ -120,8 +123,11 @@
                             <!-- Material, Presets y Multi-filamento -->
                             <div class="form-section">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h5 class="section-title mb-0"><i class="fas fa-sliders-h mr-2"></i>Material y Presets</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-presets-btn">
+                                    <h5 class="section-title mb-0">
+                                        <i class="fas fa-sliders-h mr-2"></i>Material y Presets
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tocá un material (PLA, PETG, ABS, TPU) para cargar rápido su precio por kg y porcentaje de fallas sugerido."></i>
+                                    </h5>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-presets-btn" data-toggle="tooltip" title="Editá el precio por kg de cada material o agregá materiales nuevos como PLA Silk, ASA o Resina.">
                                         <i class="fas fa-edit mr-1"></i>Editar presets
                                     </button>
                                 </div>
@@ -129,15 +135,21 @@
                                 <div id="preset-buttons" class="preset-grid mb-3"></div>
 
                                 <div class="form-group mb-3">
-                                    <label for="budget-name">Nombre del presupuesto / pieza</label>
-                                    <input type="text" class="form-control" id="budget-name" placeholder="Ej: Soporte auriculares — Cliente X" data-toggle="tooltip" data-placement="top" title="Identifica este presupuesto en el historial, carrito y PDF">
+                                    <label for="budget-name">
+                                        Nombre del presupuesto / pieza
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Identifica este trabajo en el historial, en el Pedido Multipieza, en el PDF y en el mensaje de WhatsApp."></i>
+                                    </label>
+                                    <input type="text" class="form-control" id="budget-name" placeholder="Ej: Soporte auriculares — Cliente X">
                                 </div>
 
                                 <!-- Switch Multi-filamento / AMS -->
                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                     <div class="custom-control custom-switch">
                                         <input type="checkbox" class="custom-control-input" id="multifilament-toggle">
-                                        <label class="custom-control-label" for="multifilament-toggle">Desglose multi-filamento / AMS (costos distintos por color)</label>
+                                        <label class="custom-control-label" for="multifilament-toggle">
+                                            Desglose multi-filamento / AMS (costos distintos por color)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Activalo si mezclás filamentos de distinto precio (ej: PLA común + PLA Silk). En archivos multicolor de Bambu u Orca se activa automáticamente."></i>
+                                        </label>
                                     </div>
                                 </div>
 
@@ -155,25 +167,35 @@
                                 <!-- Inputs estándar de material (único filamento) -->
                                 <div id="single-filament-row" class="form-row">
                                     <div class="form-group col-sm-6">
-                                        <label for="material-cost">Costo del material (<span class="currency-label">ARS$</span> / kg)</label>
+                                        <label for="material-cost">
+                                            Costo del material (<span class="currency-label">ARS$</span> / kg)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Precio que pagás por 1 rollo de 1 kg (1.000 gramos) de este filamento."></i>
+                                        </label>
                                         <input type="number" class="form-control" id="material-cost" value="19000" min="0" step="any">
                                     </div>
                                     <div class="form-group col-sm-6">
-                                        <label for="material-weight">Peso del material (gramos)</label>
+                                        <label for="material-weight">
+                                            Peso del material (gramos)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Gramos totales que consume toda la placa (incluyendo soportes, balsa y purgas). Si cargás un archivo G-code/.3mf se completa solo."></i>
+                                        </label>
                                         <input type="number" class="form-control" id="material-weight" value="0" min="0" step="any">
                                     </div>
                                 </div>
 
                                 <div class="form-row">
                                     <div class="form-group col-sm-6">
-                                        <label for="print-time">Tiempo de impresión (HH:MM:SS)</label>
+                                        <label for="print-time">
+                                            Tiempo de impresión (HH:MM:SS)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Duración total de toda la placa en formato Horas:Minutos:Segundos (ej: 02:05:17 o 27:30:00). Se usa para calcular electricidad y amortización."></i>
+                                        </label>
                                         <input type="text" class="form-control" id="print-time" value="00:00:00"
-                                               pattern="[0-9]+:[0-5][0-9]:[0-5][0-9]"
-                                               data-toggle="tooltip" data-placement="top"
-                                               title="Formato HH:MM:SS (ej: 01:30:00 o 27:20:05)">
+                                               pattern="[0-9]+:[0-5][0-9]:[0-5][0-9]">
                                     </div>
                                     <div class="form-group col-sm-6">
-                                        <label for="printer-wattage">Consumo de impresora (watts)</label>
+                                        <label for="printer-wattage">
+                                            Consumo de impresora (watts)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Consumo promedio real mientras imprime (no el pico de la fuente). Se completa automáticamente al elegir tu impresora."></i>
+                                        </label>
                                         <input type="number" class="form-control" id="printer-wattage" value="120" min="0" step="any">
                                     </div>
                                 </div>
@@ -183,25 +205,40 @@
 
                             <!-- Costos operativos -->
                             <div class="form-section">
-                                <h5 class="section-title"><i class="fas fa-bolt mr-2"></i>Costos Operativos</h5>
+                                <h5 class="section-title">
+                                    <i class="fas fa-bolt mr-2"></i>Costos Operativos
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Gastos asociados a la impresión y terminación. Solo la electricidad entra en el porcentaje de ganancia; amortización, insumos y mano de obra se suman 1:1."></i>
+                                </h5>
                                 <div class="form-row">
                                     <div class="form-group col-sm-6">
-                                        <label for="electricity-cost">Electricidad (<span class="currency-label">ARS$</span> / kWh)</label>
+                                        <label for="electricity-cost">
+                                            Electricidad (<span class="currency-label">ARS$</span> / kWh)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Costo de 1 kWh según tu boleta de luz. Podés guardar tu tarifa fija en Config para no escribirla siempre."></i>
+                                        </label>
                                         <input type="number" class="form-control" id="electricity-cost" value="450" min="0" step="any">
                                     </div>
                                     <div class="form-group col-sm-6">
-                                        <label for="depreciation-cost">Amortización / desgaste (<span class="currency-label">ARS$</span> / h)</label>
-                                        <input type="number" class="form-control" id="depreciation-cost" value="214" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Calculado automáticamente desde el perfil de impresora (precio / horas de vida útil) o editable a mano">
+                                        <label for="depreciation-cost">
+                                            Amortización / desgaste (<span class="currency-label">ARS$</span> / h)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Desgaste de la impresora por cada hora de uso (precio ÷ 3.500 hs). Se suma 1:1 al precio final sin multiplicarse por tu margen de ganancia."></i>
+                                        </label>
+                                        <input type="number" class="form-control" id="depreciation-cost" value="214" min="0" step="any">
                                     </div>
                                 </div>
                                 <div class="form-row">
                                     <div class="form-group col-sm-6">
-                                        <label for="consumables-cost">Insumos (<span class="currency-label">ARS$</span>)</label>
-                                        <input type="number" class="form-control" id="consumables-cost" value="0" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Imanes, tornillos, pegamento, llaveros, empaque, etc. (total del pedido)">
+                                        <label for="consumables-cost">
+                                            Insumos (<span class="currency-label">ARS$</span>)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Extras del pedido completo: imanes, tornillos, argollas de llavero, pegamento, bolsitas o cajas. Se suma 1:1 sin margen de ganancia."></i>
+                                        </label>
+                                        <input type="number" class="form-control" id="consumables-cost" value="0" min="0" step="any">
                                     </div>
                                     <div class="form-group col-sm-6">
-                                        <label for="labor-cost">Mano de obra / postprocesado (<span class="currency-label">ARS$</span>)</label>
-                                        <input type="number" class="form-control" id="labor-cost" value="0" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Preparación, limpieza de soportes, lijado, pintura o armado">
+                                        <label for="labor-cost">
+                                            Mano de obra / postprocesado (<span class="currency-label">ARS$</span>)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tu tiempo de diseño, quitar soportes, lijado, pintura o armado. Se suma 1:1 al precio final sin multiplicarse por el margen."></i>
+                                        </label>
+                                        <input type="number" class="form-control" id="labor-cost" value="0" min="0" step="any">
                                     </div>
                                 </div>
                             </div>
@@ -210,28 +247,46 @@
 
                             <!-- Márgenes, descuento y cantidad -->
                             <div class="form-section">
-                                <h5 class="section-title"><i class="fas fa-percentage mr-2"></i>Márgenes, Descuento y Cantidad</h5>
+                                <h5 class="section-title">
+                                    <i class="fas fa-percentage mr-2"></i>Márgenes, Descuento y Cantidad
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Definí tu cobertura ante fallas, tu porcentaje de ganancia, descuentos mayoristas y cuántas piezas salen en la placa."></i>
+                                </h5>
                                 <div class="form-row">
                                     <div class="form-group col-sm-4">
-                                        <label for="error-margin">Fallas (%)</label>
+                                        <label for="error-margin">
+                                            Fallas (%)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Porcentaje extra sobre Material + Electricidad para cubrir impresiones fallidas o desperdicios. Se suma 1:1 sin margen de ganancia."></i>
+                                        </label>
                                         <input type="number" class="form-control" id="error-margin" value="5" min="0" step="any">
                                     </div>
                                     <div class="form-group col-sm-4">
-                                        <label for="profit-margin">Ganancia base (%)</label>
-                                        <input type="number" class="form-control" id="profit-margin" value="400" min="0" step="any" data-toggle="tooltip" data-placement="top" title="Se aplica solo sobre material + electricidad (fallas, amortización, insumos, mano de obra y ML se suman sin margen)">
+                                        <label for="profit-margin">
+                                            Ganancia base (%)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Se aplica SOLO sobre Material + Electricidad (ej: 400% multiplica ese costo ×5). Fallas, amortización, insumos, mano de obra y ML no se multiplican."></i>
+                                        </label>
+                                        <input type="number" class="form-control" id="profit-margin" value="400" min="0" step="any">
                                     </div>
                                     <div class="form-group col-sm-4">
-                                        <label for="discount-percent">Descuento (%)</label>
-                                        <input type="number" class="form-control" id="discount-percent" value="0" min="0" max="99" step="any" data-toggle="tooltip" data-placement="top" title="Descuento comercial o mayorista aplicado sobre el precio base">
+                                        <label for="discount-percent">
+                                            Descuento (%)
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Descuento comercial o mayorista sobre el precio base antes de ML (ej: 10% o 20%). En el PDF al cliente se aclara que incluye descuento."></i>
+                                        </label>
+                                        <input type="number" class="form-control" id="discount-percent" value="0" min="0" max="99" step="any">
                                     </div>
                                 </div>
 
                                 <div class="custom-control custom-switch mb-2">
                                     <input type="checkbox" class="custom-control-input" id="quantity-toggle">
-                                    <label class="custom-control-label" for="quantity-toggle">Calcular por cantidad de piezas</label>
+                                    <label class="custom-control-label" for="quantity-toggle">
+                                        Calcular por cantidad de piezas
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Activalo si imprimís varias piezas en la misma placa para dividir los costos y obtener el precio por unidad."></i>
+                                    </label>
                                 </div>
                                 <div class="form-group" id="quantity-input-group" style="display: none;">
-                                    <label for="piece-quantity">Cantidad de piezas en el lote</label>
+                                    <label for="piece-quantity">
+                                        Cantidad de piezas en el lote
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Total de piezas que salen en esta placa. Recordá que el peso y el tiempo cargados arriba corresponden a toda la placa."></i>
+                                    </label>
                                     <input type="number" class="form-control" id="piece-quantity" value="1" min="1" step="1">
                                 </div>
                             </div>
@@ -240,32 +295,44 @@
 
                             <!-- Opciones de venta -->
                             <div class="form-section">
-                                <h5 class="section-title"><i class="fas fa-shopping-bag mr-2"></i>Opciones de Venta</h5>
+                                <h5 class="section-title">
+                                    <i class="fas fa-shopping-bag mr-2"></i>Opciones de Venta
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Activá MercadoLibre si vas a publicar ahí: calcula el precio exacto para que sus comisiones y envíos no se coman tu ganancia."></i>
+                                </h5>
                                 <div class="form-group mb-2">
                                     <div class="custom-control custom-checkbox">
                                         <input type="checkbox" class="custom-control-input" id="ml-toggle">
-                                        <label class="custom-control-label" for="ml-toggle">Incluir costos de MercadoLibre</label>
+                                        <label class="custom-control-label" for="ml-toggle">
+                                            Incluir costos de MercadoLibre
+                                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Aplica la fórmula real de gross-up: Precio ÷ (1 − comisión) para que, luego del descuento de MercadoLibre, recibas exactamente tu ganancia."></i>
+                                        </label>
                                     </div>
                                 </div>
                                 <div id="ml-options" class="ml-options-box" style="display: none;">
                                     <div class="form-row">
                                         <div class="form-group col-sm-6 mb-sm-0">
-                                            <label for="ml-commission">Comisión MercadoLibre (%)</label>
-                                            <input type="number" class="form-control" id="ml-commission" value="13" min="0" max="99.9" step="any" data-toggle="tooltip" title="Comisión sobre el precio final de publicación (calculada con gross-up real)">
+                                            <label for="ml-commission">
+                                                Comisión MercadoLibre (%)
+                                                <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Porcentaje que descuenta MercadoLibre sobre el precio final (Clásica suele ser ~13–16%, Premium ~28–30%)."></i>
+                                            </label>
+                                            <input type="number" class="form-control" id="ml-commission" value="13" min="0" max="99.9" step="any">
                                         </div>
                                         <div class="form-group col-sm-6 mb-0">
-                                            <label for="shipping-cost">Costo de envío (<span class="currency-label">ARS$</span>)</label>
-                                            <input type="number" class="form-control" id="shipping-cost" value="0" min="0" step="any" data-toggle="tooltip" title="Costo de envío a tu cargo">
+                                            <label for="shipping-cost">
+                                                Costo de envío (<span class="currency-label">ARS$</span>)
+                                                <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Envío a tu cargo (por ejemplo, si ofrecés envío gratis). Se suma al precio antes de calcular la comisión de ML."></i>
+                                            </label>
+                                            <input type="number" class="form-control" id="shipping-cost" value="0" min="0" step="any">
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="form-cta-row mt-3">
-                                <button type="button" class="btn btn-primary btn-lg flex-fill calculate-cta" onclick="calculate()">
+                                <button type="button" class="btn btn-primary btn-lg flex-fill calculate-cta" onclick="calculate()" data-toggle="tooltip" title="Guarda esta cotización en el historial de Cálculos Previos para consultarla o editarla después.">
                                     <i class="fas fa-calculator mr-2"></i>Guardar en Historial
                                 </button>
-                                <button type="button" class="btn btn-outline-primary btn-lg" id="btn-add-to-cart" title="Agrega esta pieza a un presupuesto combinado multipieza">
+                                <button type="button" class="btn btn-outline-primary btn-lg" id="btn-add-to-cart" data-toggle="tooltip" title="Agrega esta pieza al panel Pedido Multipieza para combinar varios archivos en un único presupuesto PDF/WhatsApp.">
                                     <i class="fas fa-cart-plus mr-1"></i>+ Pedido
                                 </button>
                             </div>
@@ -280,7 +347,10 @@
                     <!-- Panel de resultados -->
                     <div class="app-card mb-4">
                         <div class="app-card-header">
-                            <h5 class="mb-0"><i class="fas fa-chart-pie mr-2"></i>Resumen y Desglose</h5>
+                            <h5 class="mb-0">
+                                <i class="fas fa-chart-pie mr-2"></i>Resumen y Desglose
+                                <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Se actualiza en tiempo real mientras editás. La barra de colores muestra qué porcentaje del precio cubre cada costo y cuánto queda de ganancia neta."></i>
+                            </h5>
                             <span id="live-status-badge" class="badge badge-pill badge-secondary">En vivo</span>
                         </div>
                         <div class="app-card-body">
@@ -288,17 +358,24 @@
 
                             <!-- Escala mayorista sugerida -->
                             <div id="wholesale-section" class="sub-panel mt-3" style="display: none;">
-                                <div class="sub-panel-title"><i class="fas fa-tags mr-1"></i>Escala mayorista sugerida <small class="text-muted font-weight-normal">(clic para aplicar)</small></div>
+                                <div class="sub-panel-title">
+                                    <i class="fas fa-tags mr-1"></i>Escala mayorista sugerida
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Referencia rápida con descuentos por volumen (1, 5, 10 y 25 unidades). Hacé clic en cualquier fila para aplicar ese descuento al cálculo actual."></i>
+                                    <small class="text-muted font-weight-normal">(clic para aplicar)</small>
+                                </div>
                                 <div id="wholesale-table-wrap"></div>
                             </div>
 
                             <!-- Simulador de Precio Objetivo (cálculo inverso) -->
                             <div id="target-price-section" class="sub-panel mt-3" style="display: none;">
                                 <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 0.35rem;">
-                                    <div class="sub-panel-title mb-0"><i class="fas fa-bullseye mr-1"></i>Precio Objetivo (inverso)</div>
+                                    <div class="sub-panel-title mb-0">
+                                        <i class="fas fa-bullseye mr-1"></i>Precio Objetivo (inverso)
+                                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Escribí a cuánto querés vender (por unidad o toda la placa) para ver cuánta ganancia neta y margen real te quedan en venta directa y en MercadoLibre."></i>
+                                    </div>
                                     <div id="target-scope-toggle" class="btn-group btn-group-sm target-scope-toggle" role="group" aria-label="Modo de precio objetivo" style="display: none;">
-                                        <button type="button" class="btn btn-primary active" data-scope="unit" id="btn-scope-unit">Por unidad</button>
-                                        <button type="button" class="btn btn-outline-secondary" data-scope="plate" id="btn-scope-plate">Toda la placa</button>
+                                        <button type="button" class="btn btn-primary active" data-scope="unit" id="btn-scope-unit" data-toggle="tooltip" title="Ingresá el precio al que querés vender cada pieza individual.">Por unidad</button>
+                                        <button type="button" class="btn btn-outline-secondary" data-scope="plate" id="btn-scope-plate" data-toggle="tooltip" title="Ingresá el precio total al que querés vender toda la placa completa.">Toda la placa</button>
                                     </div>
                                 </div>
                                 <div class="input-group input-group-sm mb-2">
@@ -307,7 +384,7 @@
                                     </div>
                                     <input type="number" id="target-price-input" class="form-control" placeholder="¿Y si lo vendo a...?" min="0" step="any">
                                     <div class="input-group-append">
-                                        <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled>Aplicar margen</button>
+                                        <button type="button" class="btn btn-outline-primary" id="btn-apply-target-margin" disabled data-toggle="tooltip" title="Ajusta automáticamente tu 'Ganancia base (%)' para que el precio final coincida con tu precio objetivo.">Aplicar margen</button>
                                     </div>
                                 </div>
                                 <div id="target-price-output"></div>
@@ -315,13 +392,13 @@
 
                             <!-- Botones de exportación pieza actual -->
                             <div id="export-actions" class="export-actions mt-3" style="display: none;">
-                                <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="btn-export-pdf">
+                                <button type="button" class="btn btn-outline-primary btn-sm flex-fill" id="btn-export-pdf" data-toggle="tooltip" title="Descarga un presupuesto limpio en PDF para tu cliente (con tu marca y miniatura, SIN mostrar tus costos ni margen interno).">
                                     <i class="fas fa-file-pdf mr-1"></i>PDF Cliente
                                 </button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-summary">
+                                <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-summary" data-toggle="tooltip" title="Copia un mensaje prolijo listo para pegar en WhatsApp, Instagram o mail (sin mostrar costos internos).">
                                     <i class="fas fa-copy mr-1"></i>Copiar
                                 </button>
-                                <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-share-whatsapp">
+                                <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-share-whatsapp" data-toggle="tooltip" title="Abre WhatsApp directamente con el presupuesto listo para enviar al cliente.">
                                     <i class="fab fa-whatsapp mr-1"></i>WhatsApp
                                 </button>
                             </div>
@@ -332,7 +409,10 @@
                     <div id="cart-card" class="app-card mb-4">
                         <div class="app-card-header">
                             <div class="d-flex align-items-center">
-                                <h5 class="mb-0"><i class="fas fa-shopping-cart mr-2"></i>Pedido Multipieza</h5>
+                                <h5 class="mb-0">
+                                    <i class="fas fa-shopping-cart mr-2"></i>Pedido Multipieza
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Combiná varias piezas o archivos distintos usando '+ Pedido' para generar un único presupuesto PDF o WhatsApp con el total del pedido."></i>
+                                </h5>
                                 <span id="cart-count" class="badge badge-pill badge-info ml-2">0</span>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-cart" style="display: none;">
@@ -347,13 +427,13 @@
                                     <strong id="cart-total-amount" class="text-success"></strong>
                                 </div>
                                 <div class="export-actions mt-2">
-                                    <button type="button" class="btn btn-primary btn-sm flex-fill" id="btn-export-cart-pdf">
+                                    <button type="button" class="btn btn-primary btn-sm flex-fill" id="btn-export-cart-pdf" data-toggle="tooltip" title="Genera un solo PDF profesional con todas las piezas del pedido y el total general.">
                                         <i class="fas fa-file-pdf mr-1"></i>PDF Pedido
                                     </button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-cart">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btn-copy-cart" data-toggle="tooltip" title="Copia la lista completa del pedido lista para enviar al cliente.">
                                         <i class="fas fa-copy mr-1"></i>Copiar
                                     </button>
-                                    <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-whatsapp-cart">
+                                    <button type="button" class="btn btn-success btn-sm flex-fill" id="btn-whatsapp-cart" data-toggle="tooltip" title="Abre WhatsApp con el detalle de todas las piezas y el total del pedido.">
                                         <i class="fab fa-whatsapp mr-1"></i>WhatsApp
                                     </button>
                                 </div>
@@ -365,7 +445,10 @@
                     <div id="saved-calculations" class="app-card">
                         <div class="app-card-header">
                             <div class="d-flex align-items-center">
-                                <h5 class="mb-0"><i class="fas fa-history mr-2"></i>Cálculos Previos</h5>
+                                <h5 class="mb-0">
+                                    <i class="fas fa-history mr-2"></i>Cálculos Previos
+                                    <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Presupuestos guardados en este navegador. Podés buscarlos, volver a cargarlos al formulario para editarlos o eliminarlos."></i>
+                                </h5>
                                 <span id="history-count" class="badge badge-pill badge-primary ml-2">0</span>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-history" style="display: none;">

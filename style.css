@@ -206,7 +206,52 @@ body {
     margin-bottom: 0.85rem;
 }
 
-.section-title i {
+/* Iconos de ayuda y tooltips */
+.help-tip {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    margin-left: 0.3rem;
+    cursor: help;
+    opacity: 0.75;
+    transition: color 0.15s ease, opacity 0.15s ease;
+    vertical-align: middle;
+}
+
+.help-tip:hover,
+.help-tip:focus {
+    color: var(--accent);
+    opacity: 1;
+    outline: none;
+}
+
+.tooltip {
+    z-index: 1090;
+}
+
+.tooltip-inner {
+    max-width: 280px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.79rem;
+    line-height: 1.4;
+    text-align: left;
+    background-color: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.bs-tooltip-top .arrow::before,
+.bs-tooltip-auto[x-placement^="top"] .arrow::before {
+    border-top-color: #334155;
+}
+
+.bs-tooltip-bottom .arrow::before,
+.bs-tooltip-auto[x-placement^="bottom"] .arrow::before {
+    border-bottom-color: #334155;
+}
+
+.section-title i:not(.help-tip) {
     color: var(--accent);
 }
 
