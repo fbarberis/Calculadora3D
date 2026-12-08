@@ -166,6 +166,7 @@
         currentGcode: null,
         multiFilaments: [],
         lastResult: null,
+        targetPriceScope: 'unit', // 'unit' | 'plate' (cuando pieceQuantity > 1)
         draftPresets: [],
         draftPrinters: [],
         draftBrandLogo: '',
@@ -533,25 +534,47 @@
     }
 
     /**
-     * Simulador inverso de Precio Objetivo: dado un precio de venta deseado,
-     * devuelve ganancia neta y margen equivalente sobre material + electricidad.
+     * Simulador inverso de Precio Objetivo: dado un precio de venta deseado
+     * (por unidad o por toda la placa), devuelve ganancia neta (total y unitaria)
+     * y margen equivalente sobre material + electricidad.
      */
-    function simulateTargetPrice({ targetPrice, totalCost, printBaseCost, mlCommission = 13, shippingCost = 0 }) {
+    function simulateTargetPrice({
+        targetPrice,
+        totalCost,
+        printBaseCost,
+        pieceQuantity = 1,
+        scope = 'plate',
+        mlCommission = 13,
+        shippingCost = 0
+    }) {
+        const qty = Math.max(1, Math.floor(pieceQuantity) || 1);
+        const isPerUnit = qty > 1 && scope === 'unit';
+        const plateTargetPrice = isPerUnit ? targetPrice * qty : targetPrice;
+        const unitTargetPrice = plateTargetPrice / qty;
+
         const marginDenom = printBaseCost > 0 ? printBaseCost : totalCost;
-        const directProfit = targetPrice - totalCost;
+        const directProfit = plateTargetPrice - totalCost;
+        const directProfitPerUnit = directProfit / qty;
         const directMarginPct = marginDenom > 0 ? (directProfit / marginDenom) * 100 : 0;
 
-        const mlFee = targetPrice * (mlCommission / 100);
-        const mlNetRevenue = targetPrice - mlFee - shippingCost;
+        const mlFee = plateTargetPrice * (mlCommission / 100);
+        const mlNetRevenue = plateTargetPrice - mlFee - shippingCost;
         const mlProfit = mlNetRevenue - totalCost;
+        const mlProfitPerUnit = mlProfit / qty;
         const mlMarginPct = marginDenom > 0 ? (mlProfit / marginDenom) * 100 : 0;
 
         return {
-            targetPrice,
+            pieceQuantity: qty,
+            scope: isPerUnit ? 'unit' : 'plate',
+            targetPrice: plateTargetPrice,
+            plateTargetPrice,
+            unitTargetPrice,
             directProfit,
+            directProfitPerUnit,
             directMarginPct,
             mlFee,
             mlProfit,
+            mlProfitPerUnit,
             mlMarginPct
         };
     }
@@ -1011,6 +1034,28 @@
         });
     }
 
+    function syncTargetScopeButtons(pieceQuantity) {
+        const toggleWrap = document.getElementById('target-scope-toggle');
+        const unitBtn = document.getElementById('btn-scope-unit');
+        const plateBtn = document.getElementById('btn-scope-plate');
+        const inputEl = document.getElementById('target-price-input');
+        if (!toggleWrap || !unitBtn || !plateBtn || !inputEl) return;
+
+        if (pieceQuantity > 1) {
+            toggleWrap.style.display = 'inline-flex';
+            plateBtn.textContent = `Placa (${pieceQuantity} u.)`;
+            const isUnit = state.targetPriceScope === 'unit';
+            unitBtn.className = isUnit ? 'btn btn-primary active' : 'btn btn-outline-secondary';
+            plateBtn.className = !isUnit ? 'btn btn-primary active' : 'btn btn-outline-secondary';
+            inputEl.placeholder = isUnit
+                ? '¿Y si vendo cada unidad a...?'
+                : `¿Y si vendo las ${pieceQuantity} u. a...?`;
+        } else {
+            toggleWrap.style.display = 'none';
+            inputEl.placeholder = '¿Y si lo vendo a...?';
+        }
+    }
+
     function updateTargetPriceSimulator() {
         const inputEl = document.getElementById('target-price-input');
         const outEl = document.getElementById('target-price-output');
@@ -1023,20 +1068,27 @@
             return;
         }
 
+        const { res, inputs } = state.lastResult;
+        syncTargetScopeButtons(res.pieceQuantity);
+
         const val = parseFloat(inputEl.value);
         if (!Number.isFinite(val) || val <= 0) {
-            outEl.innerHTML = '<small class="text-muted">Escribí un precio de venta para simular tu ganancia real.</small>';
+            outEl.innerHTML =
+                res.pieceQuantity > 1
+                    ? `<small class="text-muted">Escribí un precio ${state.targetPriceScope === 'unit' ? 'por unidad' : `para toda la placa (${res.pieceQuantity} u.)`} para simular tu ganancia real.</small>`
+                    : '<small class="text-muted">Escribí un precio de venta para simular tu ganancia real.</small>';
             applyBtn.disabled = true;
             return;
         }
 
-        const { res, inputs } = state.lastResult;
         const mlComm = Number.isFinite(inputs.mlCommission) ? inputs.mlCommission : 13;
         const ship = inputs.includeMercadoLibre ? inputs.shippingCost : 0;
         const sim = simulateTargetPrice({
             targetPrice: val,
             totalCost: res.totalCost,
             printBaseCost: res.printBaseCost,
+            pieceQuantity: res.pieceQuantity,
+            scope: state.targetPriceScope,
             mlCommission: mlComm,
             shippingCost: ship
         });
@@ -1044,16 +1096,54 @@
         const fmt = (v) => formatMoney(v, res.currency);
         applyBtn.disabled = false;
 
+        const equivLine =
+            res.pieceQuantity > 1
+                ? `<div class="small text-muted mb-2">${
+                      sim.scope === 'unit'
+                          ? `Total placa (${res.pieceQuantity} u.): <strong>${fmt(sim.plateTargetPrice)}</strong>`
+                          : `Equivale a <strong>${fmt(sim.unitTargetPrice)}</strong> por unidad`
+                  }</div>`
+                : '';
+
+        const directPrimary =
+            res.pieceQuantity > 1 && sim.scope === 'unit'
+                ? `${fmt(sim.directProfitPerUnit)} <span class="small font-weight-normal">/u.</span>`
+                : fmt(sim.directProfit);
+        const directSub =
+            res.pieceQuantity > 1
+                ? `<div class="text-muted">${
+                      sim.scope === 'unit'
+                          ? `Placa: ${fmt(sim.directProfit)}`
+                          : `Por u.: ${fmt(sim.directProfitPerUnit)}`
+                  }</div>`
+                : '';
+
+        const mlPrimary =
+            res.pieceQuantity > 1 && sim.scope === 'unit'
+                ? `${fmt(sim.mlProfitPerUnit)} <span class="small font-weight-normal">/u.</span>`
+                : fmt(sim.mlProfit);
+        const mlSub =
+            res.pieceQuantity > 1
+                ? `<div class="text-muted">${
+                      sim.scope === 'unit'
+                          ? `Placa: ${fmt(sim.mlProfit)}`
+                          : `Por u.: ${fmt(sim.mlProfitPerUnit)}`
+                  }</div>`
+                : '';
+
         outEl.innerHTML = `
+            ${equivLine}
             <div class="target-result-grid">
                 <div class="target-result-card ${sim.directProfit >= 0 ? 'is-profit' : 'is-loss'}">
                     <div class="text-muted">Venta Directa</div>
-                    <strong class="${sim.directProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(sim.directProfit)}</strong>
+                    <strong class="${sim.directProfit >= 0 ? 'text-success' : 'text-danger'}">${directPrimary}</strong>
+                    ${directSub}
                     <div class="text-muted">Margen: <strong>${sim.directMarginPct.toFixed(1)}%</strong></div>
                 </div>
                 <div class="target-result-card ${sim.mlProfit >= 0 ? 'is-profit' : 'is-loss'}">
                     <div class="text-muted">MercadoLibre (${mlComm}%)</div>
-                    <strong class="${sim.mlProfit >= 0 ? 'text-success' : 'text-danger'}">${fmt(sim.mlProfit)}</strong>
+                    <strong class="${sim.mlProfit >= 0 ? 'text-success' : 'text-danger'}">${mlPrimary}</strong>
+                    ${mlSub}
                     <div class="text-muted">Margen: <strong>${sim.mlMarginPct.toFixed(1)}%</strong></div>
                 </div>
             </div>
@@ -1070,6 +1160,8 @@
             targetPrice: val,
             totalCost: res.totalCost,
             printBaseCost: res.printBaseCost,
+            pieceQuantity: res.pieceQuantity,
+            scope: state.targetPriceScope,
             mlCommission: inputs.mlCommission,
             shippingCost: inputs.includeMercadoLibre ? inputs.shippingCost : 0
         });
@@ -2532,9 +2624,15 @@
                 });
             });
 
-            // Simulador Precio Objetivo
+            // Simulador Precio Objetivo (por unidad o toda la placa)
             document.getElementById('target-price-input')?.addEventListener('input', updateTargetPriceSimulator);
             document.getElementById('btn-apply-target-margin')?.addEventListener('click', applyTargetPriceMargin);
+            document.querySelectorAll('#target-scope-toggle button').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.targetPriceScope = btn.dataset.scope === 'plate' ? 'plate' : 'unit';
+                    updateTargetPriceSimulator();
+                });
+            });
 
             // Exportación pieza actual
             document.getElementById('btn-export-pdf')?.addEventListener('click', exportClientPDF);
