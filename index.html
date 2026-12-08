@@ -33,7 +33,7 @@
             <div class="header-controls">
                 <div class="currency-control" title="Moneda del presupuesto">
                     <i class="fas fa-coins text-muted mr-1"></i>
-                    <select id="currency-selector" class="custom-select custom-select-sm" aria-label="Moneda">
+                    <select id="currency-selector" class="form-control form-control-sm form-control-select" aria-label="Moneda">
                         <option value="ARS">ARS$</option>
                         <option value="USD">USD$</option>
                         <option value="EUR">EUR€</option>
@@ -42,6 +42,9 @@
                         <option value="UYU">UYU$</option>
                     </select>
                 </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-settings-btn" title="Configurar valores por defecto para tus presupuestos">
+                    <i class="fas fa-cog mr-1"></i>Config
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary header-action-btn" id="open-branding-btn" title="Configurar datos de tu marca para PDF y WhatsApp">
                     <i class="fas fa-store mr-1"></i>Mi Marca
                 </button>
@@ -95,14 +98,19 @@
                         <form id="cost-calculator" novalidate>
                             <!-- Perfil de Impresora -->
                             <div class="form-section">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap" style="gap: 0.4rem;">
                                     <h5 class="section-title mb-0"><i class="fas fa-print mr-2"></i>Impresora</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-printers-btn">
-                                        <i class="fas fa-cog mr-1"></i>Editar impresoras
-                                    </button>
+                                    <div class="d-flex" style="gap: 0.4rem;">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-reset-form-defaults" title="Limpiar pieza actual y volver a tus valores por defecto guardados">
+                                            <i class="fas fa-undo mr-1"></i>Nuevo
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="edit-printers-btn">
+                                            <i class="fas fa-cog mr-1"></i>Editar impresoras
+                                        </button>
+                                    </div>
                                 </div>
                                 <div class="form-group mb-1">
-                                    <select id="printer-profile" class="custom-select form-control-select" aria-label="Perfil de impresora"></select>
+                                    <select id="printer-profile" class="form-control form-control-select" aria-label="Perfil de impresora"></select>
                                 </div>
                                 <small id="printer-profile-info" class="text-muted d-block"></small>
                             </div>
@@ -582,6 +590,114 @@
             <div class="custom-modal-footer">
                 <span class="small text-muted">Tus datos se guardan localmente en este navegador.</span>
                 <button type="button" class="btn btn-sm btn-secondary" id="btn-close-backup-footer">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 6: Configuración de Valores por Defecto -->
+    <div id="settings-modal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" style="display: none;">
+        <div class="custom-modal-dialog settings-modal-dialog">
+            <div class="custom-modal-header">
+                <h5 id="settings-modal-title" class="mb-0"><i class="fas fa-cog mr-2"></i>Valores por Defecto</h5>
+                <button type="button" class="custom-modal-close" id="close-settings-modal" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="custom-modal-body">
+                <p class="text-muted small mb-3">Configurá tus valores iniciales preferidos. Se guardan en este navegador y se cargan automáticamente cada vez que abrís la calculadora o tocás <strong>Nuevo</strong>.</p>
+
+                <h6 class="settings-group-title"><i class="fas fa-print mr-1"></i>Impresora y Costos Base</h6>
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="def-printer-id">Impresora por defecto</label>
+                        <select id="def-printer-id" class="form-control form-control-sm form-control-select"></select>
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="def-currency">Moneda por defecto</label>
+                        <select id="def-currency" class="form-control form-control-sm form-control-select">
+                            <option value="ARS">ARS$ (Peso argentino)</option>
+                            <option value="USD">USD$ (Dólar)</option>
+                            <option value="EUR">EUR€ (Euro)</option>
+                            <option value="MXN">MXN$ (Peso mexicano)</option>
+                            <option value="CLP">CLP$ (Peso chileno)</option>
+                            <option value="UYU">UYU$ (Peso uruguayo)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="def-material-cost">Costo de material (<span class="currency-label">ARS$</span> / kg)</label>
+                        <input type="number" id="def-material-cost" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="def-electricity-cost">Electricidad (<span class="currency-label">ARS$</span> / kWh)</label>
+                        <input type="number" id="def-electricity-cost" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="def-consumables-cost">Insumos base (<span class="currency-label">ARS$</span>)</label>
+                        <input type="number" id="def-consumables-cost" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="def-labor-cost">Mano de obra base (<span class="currency-label">ARS$</span>)</label>
+                        <input type="number" id="def-labor-cost" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                </div>
+
+                <hr class="section-divider">
+
+                <h6 class="settings-group-title"><i class="fas fa-percentage mr-1"></i>Márgenes, Descuento y Redondeo</h6>
+                <div class="form-row">
+                    <div class="form-group col-sm-4">
+                        <label for="def-error-margin">Fallas (%)</label>
+                        <input type="number" id="def-error-margin" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                    <div class="form-group col-sm-4">
+                        <label for="def-profit-margin">Ganancia base (%)</label>
+                        <input type="number" id="def-profit-margin" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                    <div class="form-group col-sm-4">
+                        <label for="def-discount-percent">Descuento (%)</label>
+                        <input type="number" id="def-discount-percent" class="form-control form-control-sm" min="0" max="99" step="any">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="def-rounding-mode">Redondeo del precio final</label>
+                    <select id="def-rounding-mode" class="form-control form-control-sm form-control-select">
+                        <option value="auto">Automático según moneda (terminar en 9 en ARS/CLP/UYU; exacto en USD/EUR)</option>
+                        <option value="commercial">Siempre comercial (múltiplo de 10 menos 1, ej: 7.679)</option>
+                        <option value="exact">Exacto con 2 decimales (sin redondeo comercial)</option>
+                    </select>
+                </div>
+
+                <hr class="section-divider">
+
+                <h6 class="settings-group-title"><i class="fas fa-shopping-bag mr-1"></i>MercadoLibre por Defecto</h6>
+                <div class="form-group mb-2">
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="def-ml-enabled">
+                        <label class="custom-control-label" for="def-ml-enabled">Activar costos de MercadoLibre por defecto</label>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-sm-6 mb-0">
+                        <label for="def-ml-commission">Comisión MercadoLibre (%)</label>
+                        <input type="number" id="def-ml-commission" class="form-control form-control-sm" min="0" max="99.9" step="any">
+                    </div>
+                    <div class="form-group col-sm-6 mb-0">
+                        <label for="def-shipping-cost">Costo de envío (<span class="currency-label">ARS$</span>)</label>
+                        <input type="number" id="def-shipping-cost" class="form-control form-control-sm" min="0" step="any">
+                    </div>
+                </div>
+            </div>
+            <div class="custom-modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-settings-factory">Restaurar de fábrica</button>
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-settings">Cancelar</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-settings">Guardar y aplicar</button>
+                </div>
             </div>
         </div>
     </div>

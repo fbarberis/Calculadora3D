@@ -89,6 +89,22 @@
         logoDataUrl: ''
     };
 
+    const DEFAULT_USER_SETTINGS = {
+        printerId: 'default-avg',
+        currency: 'ARS',
+        materialCost: 19000,
+        electricityCost: 450,
+        consumablesCost: 0,
+        laborCost: 0,
+        errorMargin: 5,
+        profitMargin: 400,
+        discountPercent: 0,
+        roundingMode: 'auto', // 'auto' | 'commercial' | 'exact'
+        includeMercadoLibre: false,
+        mlCommission: 13,
+        shippingCost: 0
+    };
+
     const WHOLESALE_TIERS = [
         { qty: 1, discount: 0 },
         { qty: 5, discount: 10 },
@@ -159,16 +175,26 @@
         return Array.isArray(parsed) ? parsed : [];
     }
 
+    function loadUserSettings() {
+        const parsed = loadJsonStorage('userDefaultSettings', null);
+        return parsed && typeof parsed === 'object'
+            ? { ...DEFAULT_USER_SETTINGS, ...parsed }
+            : { ...DEFAULT_USER_SETTINGS };
+    }
+
+    const initialUserSettings = loadUserSettings();
+
     const state = {
         savedCalculations: loadSavedCalculations(),
         presets: loadPresets(),
         printers: loadPrinters(),
-        selectedPrinterId: safeStorageGet('selectedPrinterId', 'default-avg'),
+        userSettings: initialUserSettings,
+        selectedPrinterId: safeStorageGet('selectedPrinterId', initialUserSettings.printerId || 'default-avg'),
         branding: loadBranding(),
         cart: loadCart(),
         activePresetId: null,
-        currency: CURRENCIES[safeStorageGet('selectedCurrency', 'ARS')]
-            ? safeStorageGet('selectedCurrency', 'ARS')
+        currency: CURRENCIES[safeStorageGet('selectedCurrency', initialUserSettings.currency || 'ARS')]
+            ? safeStorageGet('selectedCurrency', initialUserSettings.currency || 'ARS')
             : 'ARS',
         theme: safeStorageGet('selectedTheme', 'dark') === 'light' ? 'light' : 'dark',
         currentGcode: null,
@@ -252,10 +278,15 @@
         return Math.round((price / hours) * 100) / 100;
     }
 
-    function roundFinalPrice(rawAmount, currencyCode) {
+    function roundFinalPrice(rawAmount, currencyCode, roundingMode = 'auto') {
         if (!Number.isFinite(rawAmount) || rawAmount <= 0) return 0;
         const cfg = getCurrencyConfig(currencyCode);
-        if (cfg.commercialRound && rawAmount >= 50) {
+        if (roundingMode === 'exact') {
+            return Math.round(rawAmount * 100) / 100;
+        }
+        const useCommercial =
+            roundingMode === 'commercial' || (roundingMode === 'auto' && cfg.commercialRound && rawAmount >= 50);
+        if (useCommercial) {
             return Math.max(0, Math.ceil(rawAmount / 10) * 10 - 1);
         }
         return Math.round(rawAmount * 100) / 100;
@@ -293,7 +324,8 @@
             includeMercadoLibre = false,
             mlCommission = 0,
             shippingCost = 0,
-            currency = 'ARS'
+            currency = 'ARS',
+            roundingMode = 'auto'
         } = params;
 
         const pieceQuantity = useQuantity ? Math.max(1, Math.floor(rawPieceQuantity)) : 1;
@@ -408,14 +440,14 @@
             rawTotalToCharge = subtotalBeforeML / (1 - appliedMlCommission / 100);
         }
 
-        const totalToCharge = roundFinalPrice(rawTotalToCharge, currency);
+        const totalToCharge = roundFinalPrice(rawTotalToCharge, currency, roundingMode);
         const pricePerPiece = totalToCharge / pieceQuantity;
 
         // Precio unitario de referencia sin descuento para tabla mayorista
         const rawNoDiscountTotal = includeMercadoLibre
             ? (priceBeforeDiscount + appliedShippingCost) / (1 - appliedMlCommission / 100)
             : priceBeforeDiscount;
-        const unitPriceNoDiscount = roundFinalPrice(rawNoDiscountTotal, currency) / pieceQuantity;
+        const unitPriceNoDiscount = roundFinalPrice(rawNoDiscountTotal, currency, roundingMode) / pieceQuantity;
 
         const mlCommissionAmount = includeMercadoLibre
             ? totalToCharge * (appliedMlCommission / 100)
@@ -677,7 +709,8 @@
             includeMercadoLibre: document.getElementById('ml-toggle').checked,
             mlCommission: parseNonNegativeNumber(document.getElementById('ml-commission').value, 13),
             shippingCost: parseNonNegativeNumber(document.getElementById('shipping-cost').value, 0),
-            currency: state.currency
+            currency: state.currency,
+            roundingMode: state.userSettings.roundingMode || 'auto'
         };
     }
 
@@ -764,7 +797,8 @@
             includeMercadoLibre: inputs.includeMercadoLibre,
             mlCommission: inputs.mlCommission,
             shippingCost: inputs.shippingCost,
-            currency: inputs.currency
+            currency: inputs.currency,
+            roundingMode: inputs.roundingMode || 'auto'
         });
     }
 
@@ -888,7 +922,11 @@
         const baseUnit = res.unitPriceNoDiscount;
 
         const rowsHtml = WHOLESALE_TIERS.map((tier) => {
-            const unit = roundFinalPrice(baseUnit * (1 - tier.discount / 100), res.currency);
+            const unit = roundFinalPrice(
+                baseUnit * (1 - tier.discount / 100),
+                res.currency,
+                state.userSettings.roundingMode || 'auto'
+            );
             const total = unit * tier.qty;
             return `
                 <tr class="wholesale-tier-row" data-discount="${tier.discount}" title="Clic para aplicar ${tier.discount}% de descuento">
@@ -1751,6 +1789,7 @@
             currency: state.currency,
             theme: state.theme,
             selectedPrinterId: state.selectedPrinterId,
+            userSettings: state.userSettings,
             presets: state.presets,
             printers: state.printers,
             branding: state.branding,
@@ -1795,6 +1834,10 @@
                 state.branding = { ...DEFAULT_BRANDING, ...data.branding };
                 safeStorageSet('businessBranding', JSON.stringify(state.branding));
             }
+            if (data.userSettings && typeof data.userSettings === 'object') {
+                state.userSettings = { ...DEFAULT_USER_SETTINGS, ...data.userSettings };
+                safeStorageSet('userDefaultSettings', JSON.stringify(state.userSettings));
+            }
             if (Array.isArray(data.savedCalculations)) {
                 state.savedCalculations = data.savedCalculations;
                 safeStorageSet('savedCalculations', JSON.stringify(state.savedCalculations));
@@ -1812,6 +1855,7 @@
 
             applyBrandingToHeader();
             renderPrinterSelector();
+            applyUserDefaultsToForm({ keepPieceData: true });
             renderPresetButtons();
             renderCart();
             displaySavedCalculations();
@@ -2178,11 +2222,120 @@
     }
 
     function closeAllModals() {
-        ['gcode-preview-modal', 'presets-modal', 'printers-modal', 'branding-modal', 'backup-modal'].forEach((id) => {
+        ['gcode-preview-modal', 'presets-modal', 'printers-modal', 'branding-modal', 'backup-modal', 'settings-modal'].forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });
         document.body.style.overflow = '';
+    }
+
+    // --- Valores por Defecto del Usuario ---
+    function applyUserDefaultsToForm({ keepPieceData = false } = {}) {
+        const s = state.userSettings;
+        if (s.currency && CURRENCIES[s.currency]) {
+            state.currency = s.currency;
+            safeStorageSet('selectedCurrency', s.currency);
+            const selector = document.getElementById('currency-selector');
+            if (selector) selector.value = s.currency;
+            document.querySelectorAll('.currency-label').forEach((el) => {
+                el.textContent = CURRENCIES[s.currency].symbol;
+            });
+        }
+
+        const printerId = state.printers.some((p) => p.id === s.printerId)
+            ? s.printerId
+            : state.printers[0]?.id;
+        if (printerId) {
+            state.selectedPrinterId = printerId;
+            safeStorageSet('selectedPrinterId', printerId);
+            const pSel = document.getElementById('printer-profile');
+            if (pSel) pSel.value = printerId;
+            const printer = state.printers.find((p) => p.id === printerId);
+            if (printer) {
+                document.getElementById('printer-wattage').value = printer.watts;
+                document.getElementById('depreciation-cost').value = Math.round(getPrinterDepreciationPerHour(printer));
+            }
+            updatePrinterInfoHint();
+        }
+
+        document.getElementById('material-cost').value = s.materialCost;
+        document.getElementById('electricity-cost').value = s.electricityCost;
+        document.getElementById('consumables-cost').value = s.consumablesCost;
+        document.getElementById('labor-cost').value = s.laborCost;
+        document.getElementById('error-margin').value = s.errorMargin;
+        document.getElementById('profit-margin').value = s.profitMargin;
+        document.getElementById('discount-percent').value = s.discountPercent;
+
+        const mlToggle = document.getElementById('ml-toggle');
+        const mlOptions = document.getElementById('ml-options');
+        if (mlToggle && mlOptions) {
+            mlToggle.checked = Boolean(s.includeMercadoLibre);
+            mlOptions.style.display = mlToggle.checked ? 'block' : 'none';
+        }
+        document.getElementById('ml-commission').value = s.mlCommission;
+        document.getElementById('shipping-cost').value = s.shippingCost;
+
+        if (!keepPieceData) {
+            state.currentGcode = null;
+            state.multiFilaments = [];
+            state.activePresetId = null;
+            renderPresetButtons();
+
+            const summaryEl = document.getElementById('gcode-summary');
+            if (summaryEl) summaryEl.style.display = 'none';
+
+            document.getElementById('budget-name').value = '';
+            document.getElementById('material-weight').value = 0;
+            document.getElementById('print-time').value = '00:00:00';
+
+            const mfToggle = document.getElementById('multifilament-toggle');
+            if (mfToggle) {
+                mfToggle.checked = false;
+                syncMultiFilamentVisibility();
+            }
+
+            const qtyToggle = document.getElementById('quantity-toggle');
+            const qtyGroup = document.getElementById('quantity-input-group');
+            if (qtyToggle && qtyGroup) {
+                qtyToggle.checked = false;
+                qtyGroup.style.display = 'none';
+                document.getElementById('piece-quantity').value = 1;
+            }
+
+            const targetInput = document.getElementById('target-price-input');
+            if (targetInput) targetInput.value = '';
+        }
+
+        updateLivePreview();
+    }
+
+    function fillSettingsModalFields(s) {
+        const defPrinterSel = document.getElementById('def-printer-id');
+        if (defPrinterSel) {
+            defPrinterSel.innerHTML = state.printers
+                .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+                .join('');
+            defPrinterSel.value = state.printers.some((p) => p.id === s.printerId)
+                ? s.printerId
+                : state.printers[0]?.id || '';
+        }
+        document.getElementById('def-currency').value = CURRENCIES[s.currency] ? s.currency : 'ARS';
+        document.getElementById('def-material-cost').value = s.materialCost;
+        document.getElementById('def-electricity-cost').value = s.electricityCost;
+        document.getElementById('def-consumables-cost').value = s.consumablesCost;
+        document.getElementById('def-labor-cost').value = s.laborCost;
+        document.getElementById('def-error-margin').value = s.errorMargin;
+        document.getElementById('def-profit-margin').value = s.profitMargin;
+        document.getElementById('def-discount-percent').value = s.discountPercent;
+        document.getElementById('def-rounding-mode').value = s.roundingMode || 'auto';
+        document.getElementById('def-ml-enabled').checked = Boolean(s.includeMercadoLibre);
+        document.getElementById('def-ml-commission').value = s.mlCommission;
+        document.getElementById('def-shipping-cost').value = s.shippingCost;
+    }
+
+    function openSettingsModal() {
+        fillSettingsModalFields(state.userSettings);
+        openModal('settings-modal');
     }
 
     function clearValidationErrors() {
@@ -2241,9 +2394,9 @@
             initPWA();
             applyTheme(state.theme);
             applyBrandingToHeader();
-            setCurrency(state.currency);
+            renderPrinterSelector();
             renderPresetButtons();
-            applyPrinterProfile(state.selectedPrinterId, true);
+            applyUserDefaultsToForm({ keepPieceData: false });
             renderCart();
             displaySavedCalculations();
             updateLivePreview();
@@ -2516,6 +2669,55 @@
                 showNotification('Datos de tu marca guardados', 'success');
             });
 
+            // Modal Configuración de Valores por Defecto
+            document.getElementById('open-settings-btn')?.addEventListener('click', openSettingsModal);
+            document.getElementById('btn-cancel-settings')?.addEventListener('click', closeAllModals);
+            document.getElementById('btn-reset-settings-factory')?.addEventListener('click', () => {
+                fillSettingsModalFields(DEFAULT_USER_SETTINGS);
+                showNotification('Valores de fábrica cargados (tocá Guardar para aplicar)', 'info');
+            });
+            document.getElementById('btn-save-settings')?.addEventListener('click', () => {
+                const mlComm = parseNonNegativeNumber(document.getElementById('def-ml-commission').value, 13);
+                const disc = parseNonNegativeNumber(document.getElementById('def-discount-percent').value, 0);
+                if (!Number.isFinite(mlComm) || mlComm >= 100) {
+                    showNotification('La comisión de MercadoLibre debe estar entre 0% y 99.9%', 'danger');
+                    return;
+                }
+                if (!Number.isFinite(disc) || disc >= 100) {
+                    showNotification('El descuento por defecto debe estar entre 0% y 99%', 'danger');
+                    return;
+                }
+
+                state.userSettings = {
+                    printerId: document.getElementById('def-printer-id').value || 'default-avg',
+                    currency: document.getElementById('def-currency').value || 'ARS',
+                    materialCost: Math.max(0, parseFloat(document.getElementById('def-material-cost').value) || 0),
+                    electricityCost: Math.max(0, parseFloat(document.getElementById('def-electricity-cost').value) || 0),
+                    consumablesCost: Math.max(0, parseFloat(document.getElementById('def-consumables-cost').value) || 0),
+                    laborCost: Math.max(0, parseFloat(document.getElementById('def-labor-cost').value) || 0),
+                    errorMargin: Math.max(0, parseFloat(document.getElementById('def-error-margin').value) || 0),
+                    profitMargin: Math.max(0, parseFloat(document.getElementById('def-profit-margin').value) || 0),
+                    discountPercent: disc,
+                    roundingMode: document.getElementById('def-rounding-mode').value || 'auto',
+                    includeMercadoLibre: document.getElementById('def-ml-enabled').checked,
+                    mlCommission: mlComm,
+                    shippingCost: Math.max(0, parseFloat(document.getElementById('def-shipping-cost').value) || 0)
+                };
+
+                safeStorageSet('userDefaultSettings', JSON.stringify(state.userSettings));
+                applyUserDefaultsToForm({ keepPieceData: true });
+                renderPrinterSelector();
+                renderCart();
+                closeAllModals();
+                showNotification('Valores por defecto guardados y aplicados', 'success');
+            });
+
+            // Botón "Nuevo" (restablecer formulario a los valores por defecto del usuario)
+            document.getElementById('btn-reset-form-defaults')?.addEventListener('click', () => {
+                applyUserDefaultsToForm({ keepPieceData: false });
+                showNotification('Formulario restablecido a tus valores por defecto', 'info');
+            });
+
             // Modal Backup JSON & PWA
             document.getElementById('open-backup-btn')?.addEventListener('click', () => openModal('backup-modal'));
             document.getElementById('btn-close-backup-footer')?.addEventListener('click', closeAllModals);
@@ -2614,7 +2816,8 @@
         formatMoney,
         CURRENCIES,
         DEFAULT_PRESETS,
-        DEFAULT_PRINTERS
+        DEFAULT_PRINTERS,
+        DEFAULT_USER_SETTINGS
     };
 
     if (typeof module !== 'undefined' && module.exports) {

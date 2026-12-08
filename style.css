@@ -132,7 +132,7 @@ body {
     padding-right: 1.85rem;
 }
 
-.currency-control .custom-select {
+.currency-control .form-control-select {
     width: auto;
     min-width: 82px;
     font-weight: 600;
@@ -752,8 +752,20 @@ body {
 }
 
 .branding-modal-dialog,
-.backup-modal-dialog {
-    max-width: 580px;
+.backup-modal-dialog,
+.settings-modal-dialog {
+    max-width: 600px;
+}
+
+.settings-group-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 0.65rem;
+}
+
+.settings-group-title i {
+    color: var(--accent);
 }
 
 .custom-modal-header {
