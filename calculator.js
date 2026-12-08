@@ -270,6 +270,65 @@
         return GCODE_EXTENSIONS.some((ext) => lower.endsWith(ext));
     }
 
+    function normalizePrinterText(text) {
+        return String(text || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    /**
+     * Empareja el nombre de impresora detectado en un G-code / .gcode.3mf
+     * contra los perfiles guardados (priorizando coincidencias más específicas,
+     * ej. "A1 mini" antes que "A1"). Si no coincide, cae al Perfil Promedio.
+     */
+    function matchPrinterProfile(detectedModel, printers = state.printers) {
+        const defaultPrinter =
+            printers.find((p) => p.id === 'default-avg') || printers[0] || null;
+        const normDetected = normalizePrinterText(detectedModel);
+        if (!normDetected) {
+            return { printer: defaultPrinter, matched: false };
+        }
+
+        const candidates = printers
+            .filter((p) => p.id !== 'default-avg')
+            .map((p) => {
+                const normName = normalizePrinterText(p.name);
+                // También quitar marca común para comparar el modelo corto (ej. "a1 mini", "kobra s1", "ad5x")
+                const shortModel = normName
+                    .replace(/^(?:bambu lab|anycubic|flashforge|creality|prusa|elegoo|qidi)\s+/, '')
+                    .trim();
+                return { printer: p, normName, shortModel };
+            })
+            // Ordenar por nombre más largo/específico primero ("bambu lab a1 mini" antes que "bambu lab a1")
+            .sort((a, b) => b.normName.length - a.normName.length || b.shortModel.length - a.shortModel.length);
+
+        const paddedDetected = ` ${normDetected} `;
+
+        // 1. Coincidencia exacta o de nombre completo con límites de palabra
+        for (const c of candidates) {
+            if (normDetected === c.normName || paddedDetected.includes(` ${c.normName} `)) {
+                return { printer: c.printer, matched: true };
+            }
+        }
+
+        // 2. Coincidencia exacta o con límites de palabra por modelo corto (ej. "Kobra S1", "A1 mini", "AD5X")
+        const byShortDesc = candidates
+            .slice()
+            .sort((a, b) => b.shortModel.length - a.shortModel.length);
+        for (const c of byShortDesc) {
+            if (
+                c.shortModel.length >= 2 &&
+                (normDetected === c.shortModel || paddedDetected.includes(` ${c.shortModel} `))
+            ) {
+                return { printer: c.printer, matched: true };
+            }
+        }
+
+        return { printer: defaultPrinter, matched: false };
+    }
+
     function getPrinterDepreciationPerHour(printer) {
         if (!printer) return 0;
         const price = Number(printer.price) || 0;
@@ -1243,7 +1302,13 @@
         updateLivePreview();
 
         const weightNote = gcodeInfo.weightEstimated ? ' (peso estimado)' : '';
-        showNotification(`Archivo cargado (${gcodeInfo.slicer})${weightNote}`, 'success');
+        let printerNote = '';
+        if (gcodeInfo.printerModel) {
+            printerNote = state.currentGcode.printerMatched
+                ? ` · ${state.currentGcode.matchedPrinterName}`
+                : ` · ${gcodeInfo.printerModel} → Perfil Promedio`;
+        }
+        showNotification(`Archivo cargado (${gcodeInfo.slicer}${printerNote})${weightNote}`, 'success');
         return gcodeInfo;
     }
 
@@ -1253,6 +1318,12 @@
 
         const chips = [];
         chips.push(`<span class="meta-chip"><i class="fas fa-layer-group text-primary"></i>${escapeHtml(info.slicer)}</span>`);
+        if (info.printerModel) {
+            const printerChipLabel = info.printerMatched
+                ? info.matchedPrinterName || info.printerModel
+                : `${info.printerModel} (Perfil Promedio)`;
+            chips.push(`<span class="meta-chip"><i class="fas fa-print text-info"></i>${escapeHtml(printerChipLabel)}</span>`);
+        }
 
         if (Array.isArray(info.filaments) && info.filaments.length > 0) {
             info.filaments.forEach((f) => {
@@ -1340,6 +1411,9 @@
 
         const chips = [];
         chips.push(`<span class="meta-chip"><strong>Slicer:</strong> ${escapeHtml(info.slicer)}</span>`);
+        if (info.printerModel) {
+            chips.push(`<span class="meta-chip"><strong>Impresora:</strong> ${escapeHtml(info.printerModel)}</span>`);
+        }
         if (info.materialType) chips.push(`<span class="meta-chip"><strong>Material:</strong> ${escapeHtml(info.materialType)}</span>`);
         if (info.printTime > 0) chips.push(`<span class="meta-chip"><strong>Tiempo:</strong> ${escapeHtml(formatSecondsToHMS(info.printTime))}</span>`);
         if (info.filamentWeight > 0) {
@@ -1368,6 +1442,18 @@
         }
         if (info.fileName) {
             document.getElementById('budget-name').value = info.fileName;
+        }
+
+        // Detección automática de perfil de impresora (o Perfil Promedio si no está en la lista)
+        if (info.printerModel) {
+            const match = matchPrinterProfile(info.printerModel, state.printers);
+            if (state.currentGcode) {
+                state.currentGcode.printerMatched = match.matched;
+                state.currentGcode.matchedPrinterName = match.printer ? match.printer.name : '';
+            }
+            if (match.printer) {
+                applyPrinterProfile(match.printer.id, true);
+            }
         }
 
         const mfToggle = document.getElementById('multifilament-toggle');
@@ -2814,6 +2900,7 @@
     const CalculatorCore = {
         calculateCosts,
         simulateTargetPrice,
+        matchPrinterProfile,
         getPrinterDepreciationPerHour,
         parseTimeInput,
         formatSecondsToHMS,

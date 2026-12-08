@@ -88,6 +88,24 @@
         return found ? sum : 0;
     }
 
+    const BAMBU_MODEL_IDS = {
+        N1: 'Bambu Lab A1 mini',
+        N2S: 'Bambu Lab A1',
+        C11: 'Bambu Lab P1P',
+        C12: 'Bambu Lab P1S',
+        'BL-P001': 'Bambu Lab X1 Carbon',
+        C13: 'Bambu Lab X1E'
+    };
+
+    function cleanPrinterName(raw) {
+        if (!raw) return '';
+        return String(raw)
+            .replace(/^["']|["']$/g, '')
+            .replace(/\s+\d+(?:\.\d+)?\s*mm?\s*nozzle.*$/i, '')
+            .replace(/\s+\d+(?:\.\d+)?\s*nozzle.*$/i, '')
+            .trim();
+    }
+
     function detectSlicer(lines) {
         const patterns = [
             { name: 'OrcaSlicer', regex: /OrcaSlicer/i },
@@ -483,6 +501,7 @@
     function parseGcode(content, originalFileName = '') {
         const info = {
             slicer: 'Desconocido',
+            printerModel: '',
             fileName: '',
             printTime: 0,
             filamentWeight: 0,
@@ -522,6 +541,8 @@
 
         let sourceInfoName = '';
         let sourceInfoCount = 0;
+        let detectedPrinterModel = '';
+        let detectedPrinterSettingsId = '';
         const excludeObjects = new Set();
         const printingObjects = new Set();
         const curaMeshes = new Set();
@@ -781,6 +802,21 @@
                 continue;
             }
 
+            // --- 3b. MODELO DE IMPRESORA ---
+            if (/^(?:printer_model|Printer Type|MACHINE_NAME|machine_name)\s*[:=]/i.test(comment)) {
+                const val = comment.split(/[:=]/).slice(1).join(':');
+                const cleaned = cleanPrinterName(val);
+                if (cleaned && !detectedPrinterModel) detectedPrinterModel = cleaned;
+                continue;
+            }
+
+            if (/^printer_settings_id\s*[:=]/i.test(comment)) {
+                const val = comment.split(/[:=]/).slice(1).join(':');
+                const cleaned = cleanPrinterName(val);
+                if (cleaned && !detectedPrinterSettingsId) detectedPrinterSettingsId = cleaned;
+                continue;
+            }
+
             // --- 4. NOMBRE DEL MODELO Y CANTIDAD DE PIEZAS ---
             if (comment.startsWith('source_info:')) {
                 try {
@@ -858,6 +894,8 @@
                 if (uniqueTypes.length > 0) info.materialType = uniqueTypes.join(', ');
             }
         }
+
+        info.printerModel = detectedPrinterModel || detectedPrinterSettingsId || '';
 
         if (sourceInfoCount > 0) {
             info.pieceCount = sourceInfoCount;
@@ -1040,6 +1078,7 @@
 
         const info = {
             slicer: 'Desconocido',
+            printerModel: '',
             fileName: cleanFileName(originalFileName),
             printTime: 0,
             filamentWeight: 0,
@@ -1076,7 +1115,18 @@
             } catch (_) {}
         }
 
-        // 2. Leer Metadata/slice_info.config (Bambu Studio / OrcaSlicer / Creality Print)
+        // 2a. Leer Metadata/project_settings.config para detectar modelo exacto de impresora
+        const projectSettingsEntry = findEntry('Metadata/project_settings.config');
+        if (projectSettingsEntry) {
+            try {
+                const projJson = JSON.parse(await readZipEntryText(bytes, projectSettingsEntry));
+                const rawModel = projJson.printer_model || projJson.printer_settings_id || '';
+                const cleaned = cleanPrinterName(rawModel);
+                if (cleaned) info.printerModel = cleaned;
+            } catch (_) {}
+        }
+
+        // 2b. Leer Metadata/slice_info.config (Bambu Studio / OrcaSlicer / Creality Print)
         const sliceInfoEntry = findEntry('Metadata/slice_info.config');
         let sliceInfoParsed = false;
 
@@ -1106,6 +1156,9 @@
                     } else if (attrs.key === 'weight') {
                         const g = parseFloat(attrs.value);
                         if (Number.isFinite(g) && g > 0) totalWeight += g;
+                    } else if (attrs.key === 'printer_model_id' && !info.printerModel && attrs.value) {
+                        const mapped = BAMBU_MODEL_IDS[attrs.value.trim()];
+                        if (mapped) info.printerModel = mapped;
                     }
                 }
 
@@ -1189,9 +1242,15 @@
 
                     for (const line of headerLines) {
                         const mz = line.match(/;\s*max_z_height\s*[:=]\s*(\d+(?:\.\d+)?)/i);
-                        if (mz) {
+                        if (mz && !dimZ) {
                             dimZ = parseFloat(mz[1]);
-                            break;
+                        }
+                        if (!info.printerModel) {
+                            const pm = line.match(/;\s*(?:printer_model|printer_settings_id)\s*[:=]\s*(.+)/i);
+                            if (pm) {
+                                const cleaned = cleanPrinterName(pm[1]);
+                                if (cleaned) info.printerModel = cleaned;
+                            }
                         }
                     }
                 } catch (_) {}
@@ -1206,6 +1265,9 @@
                     const parsed = parseGcode(gText, originalFileName);
                     if (info.slicer === 'Desconocido' && parsed.slicer !== 'Desconocido') {
                         info.slicer = parsed.slicer;
+                    }
+                    if (!info.printerModel && parsed.printerModel) {
+                        info.printerModel = parsed.printerModel;
                     }
                     if (!info.materialType && parsed.materialType) {
                         info.materialType = parsed.materialType;
