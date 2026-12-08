@@ -224,31 +224,29 @@ body {
     outline: none;
 }
 
-.tooltip {
-    z-index: 1090;
-}
-
-.tooltip-inner {
+/* Tooltip propio (funciona offline, desktop y móvil sin depender de Popper) */
+.app-tooltip {
+    position: fixed;
+    z-index: 1095;
     max-width: 280px;
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 0.72rem;
     font-size: 0.79rem;
-    line-height: 1.4;
+    line-height: 1.42;
     text-align: left;
     background-color: #0f172a;
     color: #f8fafc;
     border: 1px solid #334155;
     border-radius: 8px;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.42);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
-.bs-tooltip-top .arrow::before,
-.bs-tooltip-auto[x-placement^="top"] .arrow::before {
-    border-top-color: #334155;
-}
-
-.bs-tooltip-bottom .arrow::before,
-.bs-tooltip-auto[x-placement^="bottom"] .arrow::before {
-    border-bottom-color: #334155;
+.app-tooltip.visible {
+    opacity: 1;
+    transform: translateY(0);
 }
 
 .section-title i:not(.help-tip) {

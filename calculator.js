@@ -2547,18 +2547,104 @@
         });
     }
 
+    // --- Tooltips nativos sin dependencias (hover en PC, focus/tap en móvil, funciona offline) ---
+    function initCustomTooltips() {
+        if (typeof document === 'undefined') return;
+
+        // Mover title -> data-tooltip para evitar doble tooltip nativo del navegador
+        document.querySelectorAll('[data-toggle="tooltip"]').forEach((el) => {
+            const txt = el.getAttribute('title');
+            if (txt) {
+                el.setAttribute('data-tooltip', txt);
+                el.removeAttribute('title');
+            }
+        });
+
+        let tipEl = document.getElementById('app-floating-tooltip');
+        if (!tipEl) {
+            tipEl = document.createElement('div');
+            tipEl.id = 'app-floating-tooltip';
+            tipEl.className = 'app-tooltip';
+            tipEl.setAttribute('role', 'tooltip');
+            document.body.appendChild(tipEl);
+        }
+
+        let activeTarget = null;
+
+        function positionTooltip(target) {
+            const rect = target.getBoundingClientRect();
+            const tipRect = tipEl.getBoundingClientRect();
+            const gap = 8;
+            const preferred = target.getAttribute('data-placement') || 'top';
+
+            let top;
+            if (preferred === 'bottom') {
+                top = rect.bottom + gap;
+                if (top + tipRect.height > window.innerHeight - 8) {
+                    top = rect.top - tipRect.height - gap;
+                }
+            } else {
+                top = rect.top - tipRect.height - gap;
+                if (top < 8) {
+                    top = rect.bottom + gap;
+                }
+            }
+
+            let left = rect.left + rect.width / 2 - tipRect.width / 2;
+            left = Math.max(8, Math.min(left, window.innerWidth - tipRect.width - 8));
+            top = Math.max(8, Math.min(top, window.innerHeight - tipRect.height - 8));
+
+            tipEl.style.left = `${Math.round(left)}px`;
+            tipEl.style.top = `${Math.round(top)}px`;
+        }
+
+        function showTip(target) {
+            const text = target.getAttribute('data-tooltip');
+            if (!text) return;
+            activeTarget = target;
+            tipEl.textContent = text;
+            tipEl.classList.add('visible');
+            positionTooltip(target);
+        }
+
+        function hideTip() {
+            activeTarget = null;
+            tipEl.classList.remove('visible');
+        }
+
+        document.addEventListener('pointerover', (e) => {
+            const target = e.target.closest('[data-tooltip]');
+            if (target) showTip(target);
+        });
+
+        document.addEventListener('pointerout', (e) => {
+            if (!activeTarget) return;
+            const related = e.relatedTarget;
+            if (!related || !activeTarget.contains(related)) {
+                const next = related && related.closest ? related.closest('[data-tooltip]') : null;
+                if (next) showTip(next);
+                else hideTip();
+            }
+        });
+
+        document.addEventListener('focusin', (e) => {
+            const target = e.target.closest('[data-tooltip]');
+            if (target) showTip(target);
+        });
+
+        document.addEventListener('focusout', () => hideTip());
+        window.addEventListener('scroll', () => {
+            if (activeTarget) positionTooltip(activeTarget);
+        }, true);
+        window.addEventListener('resize', () => {
+            if (activeTarget) positionTooltip(activeTarget);
+        });
+    }
+
     // --- Inicialización DOM ---
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', () => {
-            if (typeof $ !== 'undefined') {
-                $(function () {
-                    $('[data-toggle="tooltip"]').tooltip({
-                        trigger: 'hover focus',
-                        container: 'body',
-                        boundary: 'window'
-                    });
-                });
-            }
+            initCustomTooltips();
 
             initPWA();
             applyTheme(state.theme);

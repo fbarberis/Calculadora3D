@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calculadora3d-v10';
+const CACHE_NAME = 'calculadora3d-v11';
 const LOCAL_ASSETS = [
     './',
     './index.html',
