@@ -64,7 +64,7 @@
                 <!-- Zona de carga G-code -->
                 <div class="app-card mb-4">
                     <div class="app-card-body">
-                        <div id="gcode-drop-zone" data-toggle="tooltip" data-placement="top" title="Arrastrá un archivo laminado (.gcode o .gcode.3mf) para completar automáticamente tiempo, gramos, cantidad de piezas, impresora y vista previa.">
+                        <div id="gcode-drop-zone" data-toggle="tooltip" data-placement="top" title="Formatos aceptados: .gcode, .gcode.3mf (laminados de Bambu Studio, OrcaSlicer, Creality Print), .gco y .g. Soporta archivos pesados (+100 MB) y extrae tiempo, gramos, colores AMS, impresora y vista previa.">
                             <div class="text-center p-3 w-100">
                                 <div id="drop-content">
                                     <i class="fas fa-file-upload fa-2x mb-2 drop-icon"></i>
@@ -500,7 +500,10 @@
                 <div id="presets-editor-list" class="mb-3"></div>
 
                 <div class="add-preset-box">
-                    <h6 class="mb-2"><i class="fas fa-plus-circle mr-1"></i>Agregar nuevo material</h6>
+                    <h6 class="mb-2">
+                        <i class="fas fa-plus-circle mr-1"></i>Agregar nuevo material
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Creá tus propios filamentos (ej: PLA Silk, ASA, PETG-CF) con su costo por kg, consumo y porcentaje de fallas."></i>
+                    </h6>
                     <div class="form-row">
                         <div class="col-sm-3 mb-2 mb-sm-0">
                             <input type="text" id="new-preset-name" class="form-control form-control-sm" placeholder="Ej: PLA Silk">
@@ -515,16 +518,16 @@
                             <input type="number" id="new-preset-error" class="form-control form-control-sm" placeholder="Error %" min="0" step="any">
                         </div>
                         <div class="col-sm-2">
-                            <button type="button" class="btn btn-sm btn-primary btn-block" id="btn-add-preset">Agregar</button>
+                            <button type="button" class="btn btn-sm btn-primary btn-block" id="btn-add-preset" data-toggle="tooltip" title="Suma este material a la lista (recordá tocar Guardar cambios al finalizar).">Agregar</button>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="custom-modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-presets">Restaurar defaults</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-presets" data-toggle="tooltip" title="Vuelve a los 4 materiales originales (PLA, PETG, ABS, TPU) con precios y fallas de fábrica.">Restaurar defaults</button>
                 <div>
                     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-presets">Cancelar</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-presets">Guardar cambios</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-presets" data-toggle="tooltip" title="Guarda tus materiales en este navegador y actualiza los botones de presets.">Guardar cambios</button>
                 </div>
             </div>
         </div>
@@ -548,7 +551,10 @@
                 <div id="printers-editor-list" class="mb-3" style="max-height: 320px; overflow-y: auto;"></div>
 
                 <div class="add-preset-box">
-                    <h6 class="mb-2"><i class="fas fa-plus-circle mr-1"></i>Agregar nueva impresora</h6>
+                    <h6 class="mb-2">
+                        <i class="fas fa-plus-circle mr-1"></i>Agregar nueva impresora
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Agregá cualquier modelo propio ingresando su consumo promedio en PLA (watts), precio de compra y vida útil estimada (recomendado: 3.500 h)."></i>
+                    </h6>
                     <div class="form-row">
                         <div class="col-sm-4 mb-2 mb-sm-0">
                             <input type="text" id="new-printer-name" class="form-control form-control-sm" placeholder="Ej: Creality K1C">
@@ -563,16 +569,16 @@
                             <input type="number" id="new-printer-hours" class="form-control form-control-sm" placeholder="Vida (h)" min="1" step="any">
                         </div>
                         <div class="col-sm-2">
-                            <button type="button" class="btn btn-sm btn-primary btn-block" id="btn-add-printer">Agregar</button>
+                            <button type="button" class="btn btn-sm btn-primary btn-block" id="btn-add-printer" data-toggle="tooltip" title="Agrega esta impresora a tu catálogo (recordá tocar Guardar cambios).">Agregar</button>
                         </div>
                     </div>
                 </div>
             </div>
             <div class="custom-modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-printers">Restaurar defaults</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-printers" data-toggle="tooltip" title="Restaura las 50 impresoras del catálogo original con sus consumos y precios de referencia a 3.500 h.">Restaurar defaults</button>
                 <div>
                     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-printers">Cancelar</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-printers">Guardar cambios</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-printers" data-toggle="tooltip" title="Guarda los cambios en este navegador y actualiza el selector de impresoras.">Guardar cambios</button>
                 </div>
             </div>
         </div>
@@ -589,49 +595,70 @@
                 <p class="text-muted small mb-3">Personalizá los presupuestos que descargás en PDF o enviás por WhatsApp con el nombre, logo y condiciones de tu emprendimiento.</p>
 
                 <div class="form-group">
-                    <label for="brand-name-input">Nombre del emprendimiento</label>
+                    <label for="brand-name-input">
+                        Nombre del emprendimiento
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Aparece en el encabezado de la app, en la cabecera de todos los PDFs de clientes y en los resúmenes de WhatsApp."></i>
+                    </label>
                     <input type="text" id="brand-name-input" class="form-control form-control-sm" placeholder="Ej: Mi Taller 3D">
                 </div>
 
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="brand-contact-input">WhatsApp / Teléfono</label>
+                        <label for="brand-contact-input">
+                            WhatsApp / Teléfono
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Se muestra en la cabecera del PDF y al pie del texto de WhatsApp para que el cliente pueda responderte fácil."></i>
+                        </label>
                         <input type="text" id="brand-contact-input" class="form-control form-control-sm" placeholder="Ej: +54 9 11 1234-5678">
                     </div>
                     <div class="form-group col-sm-6">
-                        <label for="brand-social-input">Instagram / Web / Email</label>
+                        <label for="brand-social-input">
+                            Instagram / Web / Email
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tu arroba de Instagram, sitio web o correo electrónico. Aparece junto al teléfono en los presupuestos."></i>
+                        </label>
                         <input type="text" id="brand-social-input" class="form-control form-control-sm" placeholder="Ej: @mitaller3d">
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="brand-deposit-input">Seña / forma de pago</label>
+                        <label for="brand-deposit-input">
+                            Seña / forma de pago
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Condiciones comerciales que se imprimen al pie del PDF y en WhatsApp (ej: 50% de seña para iniciar, transferencia o efectivo)."></i>
+                        </label>
                         <input type="text" id="brand-deposit-input" class="form-control form-control-sm" placeholder="Ej: 50% de seña para iniciar">
                     </div>
                     <div class="form-group col-sm-6">
-                        <label for="brand-validity-input">Validez del presupuesto (días)</label>
+                        <label for="brand-validity-input">
+                            Validez del presupuesto (días)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Cantidad de días durante los cuales sostenés el precio cotizado. Se incluye automáticamente en el PDF y WhatsApp."></i>
+                        </label>
                         <input type="number" id="brand-validity-input" class="form-control form-control-sm" value="7" min="1" step="1">
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="brand-notes-input">Notas adicionales en pie de presupuesto</label>
+                    <label for="brand-notes-input">
+                        Notas adicionales en pie de presupuesto
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Aclaración breve al final del PDF (ej: tiempos de entrega, puntos de retiro o demora por secado/pintura)."></i>
+                    </label>
                     <input type="text" id="brand-notes-input" class="form-control form-control-sm" placeholder="Ej: Los tiempos de entrega se confirman al aprobar el pedido.">
                 </div>
 
                 <div class="form-group mb-0">
-                    <label>Logo del emprendimiento (opcional, aparece en el PDF)</label>
+                    <label>
+                        Logo del emprendimiento (opcional, aparece en el PDF)
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Formatos aceptados: PNG, JPG o WebP. Ideal: logo cuadrado (ej. 200×200 px o mayor) en PNG con fondo transparente. Se redimensiona automáticamente a máx. 180×180 px para guardarse liviano y verse nítido en el PDF."></i>
+                    </label>
                     <div class="d-flex align-items-center gap-logo">
                         <div id="brand-logo-preview-wrap" class="brand-logo-preview" style="display: none;">
                             <img id="brand-logo-preview" src="" alt="Logo">
                         </div>
                         <div>
-                            <label for="brand-logo-input" class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;">
-                                <i class="fas fa-image mr-1"></i>Subir logo (PNG/JPG)
+                            <label for="brand-logo-input" class="btn btn-sm btn-outline-primary mb-0" style="cursor: pointer;" data-toggle="tooltip" title="Elegí un archivo PNG, JPG o WebP (recomendado: cuadrado, fondo transparente). Se ajusta automáticamente a 180×180 px.">
+                                <i class="fas fa-image mr-1"></i>Subir logo (PNG/JPG/WebP)
                             </label>
                             <input type="file" id="brand-logo-input" accept="image/png,image/jpeg,image/webp" style="display: none;">
-                            <button type="button" class="btn btn-sm btn-outline-danger ml-1" id="btn-remove-brand-logo" style="display: none;">Quitar</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger ml-1" id="btn-remove-brand-logo" style="display: none;" data-toggle="tooltip" title="Quita el logo actual y vuelve al ícono por defecto.">Quitar</button>
                         </div>
                     </div>
                 </div>
@@ -652,9 +679,12 @@
             </div>
             <div class="custom-modal-body">
                 <div class="backup-section mb-3">
-                    <h6 class="font-weight-bold mb-1"><i class="fas fa-download mr-1 text-primary"></i>Exportar respaldo (.json)</h6>
+                    <h6 class="font-weight-bold mb-1">
+                        <i class="fas fa-download mr-1 text-primary"></i>Exportar respaldo (.json)
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Genera un único archivo .json con tus presets, impresoras editadas, datos de marca (incluyendo logo), valores por defecto, carrito e historial."></i>
+                    </h6>
                     <p class="text-muted small mb-2">Descargá una copia completa de tus presets, impresoras, datos de marca, carrito e historial de presupuestos para llevarlos a otro navegador o dispositivo.</p>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-export-json">
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-export-json" data-toggle="tooltip" title="Descarga el archivo calculadora3d_backup_YYYY-MM-DD.json en tu carpeta de descargas.">
                         <i class="fas fa-file-export mr-1"></i>Descargar Backup JSON
                     </button>
                 </div>
@@ -662,9 +692,12 @@
                 <hr class="section-divider">
 
                 <div class="backup-section mb-3">
-                    <h6 class="font-weight-bold mb-1"><i class="fas fa-upload mr-1 text-success"></i>Restaurar respaldo (.json)</h6>
+                    <h6 class="font-weight-bold mb-1">
+                        <i class="fas fa-upload mr-1 text-success"></i>Restaurar respaldo (.json)
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Formato aceptado: archivo .json exportado previamente desde esta calculadora. Restaura toda tu configuración, presets, impresoras e historial."></i>
+                    </h6>
                     <p class="text-muted small mb-2">Seleccioná un archivo `.json` exportado previamente para restaurar toda tu configuración e historial.</p>
-                    <label for="import-json-input" class="btn btn-sm btn-outline-success mb-0" style="cursor: pointer;">
+                    <label for="import-json-input" class="btn btn-sm btn-outline-success mb-0" style="cursor: pointer;" data-toggle="tooltip" title="Seleccioná un archivo .json generado con 'Descargar Backup JSON'.">
                         <i class="fas fa-file-import mr-1"></i>Importar Backup JSON
                     </label>
                     <input type="file" id="import-json-input" accept=".json,application/json" style="display: none;">
@@ -701,11 +734,17 @@
                 <h6 class="settings-group-title"><i class="fas fa-print mr-1"></i>Impresora y Costos Base</h6>
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="def-printer-id">Impresora por defecto</label>
+                        <label for="def-printer-id">
+                            Impresora por defecto
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Impresora que se precarga al abrir la app o tocar 'Nuevo'. Si arrastrás un G-code/.3mf de otra impresora conocida, se detecta automáticamente."></i>
+                        </label>
                         <select id="def-printer-id" class="form-control form-control-sm form-control-select"></select>
                     </div>
                     <div class="form-group col-sm-6">
-                        <label for="def-currency">Moneda por defecto</label>
+                        <label for="def-currency">
+                            Moneda por defecto
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Define el símbolo monetario, el formato de miles y el criterio de redondeo automático al iniciar."></i>
+                        </label>
                         <select id="def-currency" class="form-control form-control-sm form-control-select">
                             <option value="ARS">ARS$ (Peso argentino)</option>
                             <option value="USD">USD$ (Dólar)</option>
@@ -719,22 +758,34 @@
 
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="def-material-cost">Costo de material (<span class="currency-label">ARS$</span> / kg)</label>
+                        <label for="def-material-cost">
+                            Costo de material (<span class="currency-label">ARS$</span> / kg)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Precio inicial por kg del filamento que más usás."></i>
+                        </label>
                         <input type="number" id="def-material-cost" class="form-control form-control-sm" min="0" step="any">
                     </div>
                     <div class="form-group col-sm-6">
-                        <label for="def-electricity-cost">Electricidad (<span class="currency-label">ARS$</span> / kWh)</label>
+                        <label for="def-electricity-cost">
+                            Electricidad (<span class="currency-label">ARS$</span> / kWh)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tu tarifa de electricidad por kWh para que no tengas que cargarla en cada presupuesto."></i>
+                        </label>
                         <input type="number" id="def-electricity-cost" class="form-control form-control-sm" min="0" step="any">
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group col-sm-6">
-                        <label for="def-consumables-cost">Insumos base (<span class="currency-label">ARS$</span>)</label>
+                        <label for="def-consumables-cost">
+                            Insumos base (<span class="currency-label">ARS$</span>)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Costo fijo de empaque o insumos si siempre incluís un monto base (dejalo en 0 si varía por pedido)."></i>
+                        </label>
                         <input type="number" id="def-consumables-cost" class="form-control form-control-sm" min="0" step="any">
                     </div>
                     <div class="form-group col-sm-6">
-                        <label for="def-labor-cost">Mano de obra base (<span class="currency-label">ARS$</span>)</label>
+                        <label for="def-labor-cost">
+                            Mano de obra base (<span class="currency-label">ARS$</span>)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Monto fijo inicial por preparación/limpieza de cada trabajo (dejalo en 0 si lo cargás caso por caso)."></i>
+                        </label>
                         <input type="number" id="def-labor-cost" class="form-control form-control-sm" min="0" step="any">
                     </div>
                 </div>
@@ -744,21 +795,33 @@
                 <h6 class="settings-group-title"><i class="fas fa-percentage mr-1"></i>Márgenes, Descuento y Redondeo</h6>
                 <div class="form-row">
                     <div class="form-group col-sm-4">
-                        <label for="def-error-margin">Fallas (%)</label>
+                        <label for="def-error-margin">
+                            Fallas (%)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Porcentaje por defecto para cubrir fallas sobre Material + Electricidad (por defecto 5%)."></i>
+                        </label>
                         <input type="number" id="def-error-margin" class="form-control form-control-sm" min="0" step="any">
                     </div>
                     <div class="form-group col-sm-4">
-                        <label for="def-profit-margin">Ganancia base (%)</label>
+                        <label for="def-profit-margin">
+                            Ganancia base (%)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Margen de ganancia inicial aplicado únicamente sobre Material + Electricidad."></i>
+                        </label>
                         <input type="number" id="def-profit-margin" class="form-control form-control-sm" min="0" step="any">
                     </div>
                     <div class="form-group col-sm-4">
-                        <label for="def-discount-percent">Descuento (%)</label>
+                        <label for="def-discount-percent">
+                            Descuento (%)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Descuento comercial inicial (normalmente 0%)."></i>
+                        </label>
                         <input type="number" id="def-discount-percent" class="form-control form-control-sm" min="0" max="99" step="any">
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label for="def-rounding-mode">Redondeo del precio final</label>
+                    <label for="def-rounding-mode">
+                        Redondeo del precio final
+                        <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Automático: termina en 9 (ej. 7.679) en ARS/CLP/UYU y exacto en USD/EUR. Comercial: siempre termina en 9. Exacto: siempre 2 decimales sin redondear."></i>
+                    </label>
                     <select id="def-rounding-mode" class="form-control form-control-sm form-control-select">
                         <option value="auto">Automático según moneda (terminar en 9 en ARS/CLP/UYU; exacto en USD/EUR)</option>
                         <option value="commercial">Siempre comercial (múltiplo de 10 menos 1, ej: 7.679)</option>
@@ -772,25 +835,34 @@
                 <div class="form-group mb-2">
                     <div class="custom-control custom-checkbox">
                         <input type="checkbox" class="custom-control-input" id="def-ml-enabled">
-                        <label class="custom-control-label" for="def-ml-enabled">Activar costos de MercadoLibre por defecto</label>
+                        <label class="custom-control-label" for="def-ml-enabled">
+                            Activar costos de MercadoLibre por defecto
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Tildalo si casi todas tus cotizaciones son para publicar en MercadoLibre."></i>
+                        </label>
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="form-group col-sm-6 mb-0">
-                        <label for="def-ml-commission">Comisión MercadoLibre (%)</label>
+                        <label for="def-ml-commission">
+                            Comisión MercadoLibre (%)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Porcentaje habitual de comisión de tus publicaciones (Clásica ~13–16%, Premium ~28–30%)."></i>
+                        </label>
                         <input type="number" id="def-ml-commission" class="form-control form-control-sm" min="0" max="99.9" step="any">
                     </div>
                     <div class="form-group col-sm-6 mb-0">
-                        <label for="def-shipping-cost">Costo de envío (<span class="currency-label">ARS$</span>)</label>
+                        <label for="def-shipping-cost">
+                            Costo de envío (<span class="currency-label">ARS$</span>)
+                            <i class="fas fa-info-circle help-tip" tabindex="0" data-toggle="tooltip" title="Envío habitual a tu cargo (dejalo en 0 si el comprador paga el envío)."></i>
+                        </label>
                         <input type="number" id="def-shipping-cost" class="form-control form-control-sm" min="0" step="any">
                     </div>
                 </div>
             </div>
             <div class="custom-modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-settings-factory">Restaurar de fábrica</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-reset-settings-factory" data-toggle="tooltip" title="Carga los valores originales de fábrica en esta ventana (no guarda hasta tocar 'Guardar y aplicar').">Restaurar de fábrica</button>
                 <div>
                     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btn-cancel-settings">Cancelar</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-settings">Guardar y aplicar</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-settings" data-toggle="tooltip" title="Guarda tus defaults en este navegador y los aplica ya mismo al formulario sin borrar el G-code cargado.">Guardar y aplicar</button>
                 </div>
             </div>
         </div>

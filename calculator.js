@@ -911,7 +911,7 @@
         const barSegmentsHtml = res.breakdownSegments
             .map(
                 (seg) =>
-                    `<div class="breakdown-seg" style="width: ${seg.pct.toFixed(2)}%; background-color: ${seg.color};" title="${escapeHtml(seg.label)}: ${fmt(seg.amount)} (${seg.pct.toFixed(1)}%)"></div>`
+                    `<div class="breakdown-seg" style="width: ${seg.pct.toFixed(2)}%; background-color: ${seg.color};" data-tooltip="${escapeHtml(seg.label)}: ${fmt(seg.amount)} (${seg.pct.toFixed(1)}%)"></div>`
             )
             .join('');
 
@@ -995,7 +995,7 @@
             );
             const total = unit * tier.qty;
             return `
-                <tr class="wholesale-tier-row" data-discount="${tier.discount}" title="Clic para aplicar ${tier.discount}% de descuento">
+                <tr class="wholesale-tier-row" data-discount="${tier.discount}" data-tooltip="Hacé clic para aplicar ${tier.discount}% de descuento al cálculo actual.">
                     <td><strong>${tier.qty} u.</strong></td>
                     <td>${tier.discount > 0 ? `<span class="badge badge-info">-${tier.discount}%</span>` : '<span class="text-muted">Lista</span>'}</td>
                     <td class="text-right">${fmt(unit)}</td>
@@ -1429,7 +1429,7 @@
 
         const thumbHtml = info.thumbnail
             ? `
-                <button type="button" class="gcode-thumb-btn" id="open-gcode-preview-btn" title="Clic para ampliar vista previa">
+                <button type="button" class="gcode-thumb-btn" id="open-gcode-preview-btn" data-tooltip="Hacé clic para abrir la vista previa ampliada con todas las especificaciones del archivo.">
                     <img src="${info.thumbnail.dataUrl}" alt="Miniatura de ${escapeHtml(info.fileName || info.originalFileName)}">
                     <span class="gcode-thumb-overlay">
                         <i class="fas fa-search-plus mb-1"></i>
@@ -2272,10 +2272,10 @@
                         <div class="history-item-actions">
                             ${
                                 canReload
-                                    ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-load-calc" data-calc-id="${escapeHtml(calc.id)}"><i class="fas fa-upload mr-1"></i>Cargar</button>`
+                                    ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-load-calc" data-calc-id="${escapeHtml(calc.id)}" data-tooltip="Vuelve a cargar todos los valores de este presupuesto en el formulario para editarlo o recotizarlo."><i class="fas fa-upload mr-1"></i>Cargar</button>`
                                     : ''
                             }
-                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-delete-calc" data-calc-id="${escapeHtml(calc.id)}"><i class="fas fa-trash-alt mr-1"></i>Eliminar</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-delete-calc" data-calc-id="${escapeHtml(calc.id)}" data-tooltip="Elimina este presupuesto del historial guardado."><i class="fas fa-trash-alt mr-1"></i>Eliminar</button>
                         </div>
                     </div>
                 `;
