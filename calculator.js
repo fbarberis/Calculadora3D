@@ -1,7 +1,7 @@
 (function (global) {
     'use strict';
 
-    const GCODE_EXTENSIONS = ['.gcode', '.gco', '.g'];
+    const GCODE_EXTENSIONS = ['.gcode', '.gco', '.g', '.3mf'];
 
     const CURRENCIES = {
         ARS: { code: 'ARS', symbol: 'ARS$', locale: 'es-AR', commercialRound: true },
@@ -626,6 +626,9 @@
         if (info.filamentWeight > 0) {
             const est = info.weightEstimated ? ' (est.)' : '';
             chips.push(`<span class="meta-chip"><i class="fas fa-weight-hanging text-success"></i>${info.filamentWeight.toFixed(2)} g${est}</span>`);
+        }
+        if (info.plateCount > 1) {
+            chips.push(`<span class="meta-chip"><i class="fas fa-th-large"></i>${info.plateCount} placas</span>`);
         }
         if (info.pieceCount > 1) {
             chips.push(`<span class="meta-chip"><i class="fas fa-cubes"></i>${info.pieceCount} piezas</span>`);
@@ -1459,7 +1462,7 @@
             async function handleSelectedFile(file) {
                 if (!file) return;
                 if (!isSupportedGcodeFile(file.name)) {
-                    showNotification('El archivo debe ser un G-code (.gcode, .gco o .g)', 'danger');
+                    showNotification('El archivo debe ser .gcode, .gcode.3mf, .gco o .g', 'danger');
                     return;
                 }
                 showLoading();

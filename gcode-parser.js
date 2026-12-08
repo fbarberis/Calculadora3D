@@ -121,7 +121,8 @@
     function cleanFileName(fileName) {
         if (!fileName) return '';
         return String(fileName)
-            .replace(/\.(gcode|gco|g)$/i, '')
+            .replace(/\.gcode\.3mf$/i, '')
+            .replace(/\.(gcode|gco|g|3mf)$/i, '')
             .replace(/_id_\d+_copy_\d+$/, '')
             .trim();
     }
@@ -840,9 +841,348 @@
     }
 
     /**
-     * Lee un archivo G-code de forma eficiente y genera miniatura embebida o render 3D fallback.
+     * Lector ZIP minimalista sin dependencias externas (soporta método 0 Store y 8 Deflate).
+     * Funciona en navegador (DecompressionStream) y en Node.js (zlib).
+     */
+    function parseZipDirectory(bytes) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const len = bytes.byteLength;
+        const minEocd = Math.max(0, len - 65557);
+        let eocdOffset = -1;
+
+        for (let i = len - 22; i >= minEocd; i--) {
+            if (view.getUint32(i, true) === 0x06054b50) {
+                eocdOffset = i;
+                break;
+            }
+        }
+        if (eocdOffset < 0) {
+            throw new Error('El archivo .3mf no tiene una estructura ZIP válida');
+        }
+
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        let offset = view.getUint32(eocdOffset + 16, true);
+        const decoder = new TextDecoder('utf-8');
+        const entries = [];
+
+        for (let i = 0; i < totalEntries && offset + 46 <= len; i++) {
+            if (view.getUint32(offset, true) !== 0x02014b50) break;
+            const compMethod = view.getUint16(offset + 10, true);
+            const compSize = view.getUint32(offset + 20, true);
+            const uncompSize = view.getUint32(offset + 24, true);
+            const nameLen = view.getUint16(offset + 28, true);
+            const extraLen = view.getUint16(offset + 30, true);
+            const commentLen = view.getUint16(offset + 32, true);
+            const localHdrOffset = view.getUint32(offset + 42, true);
+            const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+
+            entries.push({ name, compMethod, compSize, uncompSize, localHdrOffset });
+            offset += 46 + nameLen + extraLen + commentLen;
+        }
+        return entries;
+    }
+
+    function getZipEntryRawSlice(bytes, entry) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const lh = entry.localHdrOffset;
+        if (view.getUint32(lh, true) !== 0x04034b50) {
+            throw new Error(`Cabecera ZIP inválida para ${entry.name}`);
+        }
+        const nameLen = view.getUint16(lh + 26, true);
+        const extraLen = view.getUint16(lh + 28, true);
+        const dataStart = lh + 30 + nameLen + extraLen;
+        return bytes.subarray(dataStart, dataStart + entry.compSize);
+    }
+
+    async function inflateRawBytes(compressed, maxOutputBytes = 0) {
+        if (typeof DecompressionStream !== 'undefined') {
+            const ds = new DecompressionStream('deflate-raw');
+            const writer = ds.writable.getWriter();
+            const writePromise = writer.write(compressed).then(() => writer.close()).catch(() => {});
+
+            const reader = ds.readable.getReader();
+            const chunks = [];
+            let total = 0;
+
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                        chunks.push(value);
+                        total += value.byteLength;
+                        if (maxOutputBytes > 0 && total >= maxOutputBytes) {
+                            await reader.cancel().catch(() => {});
+                            break;
+                        }
+                    }
+                }
+            } finally {
+                await writePromise;
+            }
+
+            const outLen = maxOutputBytes > 0 ? Math.min(total, maxOutputBytes) : total;
+            const out = new Uint8Array(outLen);
+            let pos = 0;
+            for (const c of chunks) {
+                const take = Math.min(c.byteLength, outLen - pos);
+                if (take <= 0) break;
+                out.set(c.subarray(0, take), pos);
+                pos += take;
+            }
+            return out;
+        }
+
+        // Fallback Node.js para pruebas unitarias
+        if (typeof require === 'function') {
+            const zlib = require('zlib');
+            const inflated = zlib.inflateRawSync(Buffer.from(compressed));
+            const arr = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+            return maxOutputBytes > 0 ? arr.subarray(0, maxOutputBytes) : arr;
+        }
+
+        throw new Error('Tu navegador no soporta DecompressionStream para abrir archivos .gcode.3mf');
+    }
+
+    async function readZipEntryBytes(bytes, entry, maxOutputBytes = 0) {
+        const raw = getZipEntryRawSlice(bytes, entry);
+        if (entry.compMethod === 0) {
+            return maxOutputBytes > 0 ? raw.subarray(0, maxOutputBytes) : raw;
+        }
+        if (entry.compMethod === 8) {
+            return inflateRawBytes(raw, maxOutputBytes);
+        }
+        throw new Error(`Método de compresión ZIP no soportado (${entry.compMethod})`);
+    }
+
+    async function readZipEntryText(bytes, entry, maxOutputBytes = 0) {
+        const data = await readZipEntryBytes(bytes, entry, maxOutputBytes);
+        return new TextDecoder('utf-8').decode(data);
+    }
+
+    function bytesToBase64(bytes) {
+        if (typeof Buffer !== 'undefined') {
+            return Buffer.from(bytes).toString('base64');
+        }
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+    }
+
+    function parseXmlAttributes(tagStr) {
+        const attrs = {};
+        const regex = /([a-zA-Z0-9_:-]+)\s*=\s*"([^"]*)"/g;
+        let m;
+        while ((m = regex.exec(tagStr)) !== null) {
+            attrs[m[1]] = m[2];
+        }
+        return attrs;
+    }
+
+    /**
+     * Analiza archivos .gcode.3mf / .3mf laminados (Bambu Studio, OrcaSlicer, Creality Print, PrusaSlicer).
+     */
+    async function parseGcode3mf(arrayBuffer, originalFileName = '') {
+        const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+        const entries = parseZipDirectory(bytes);
+
+        const findEntry = (name) =>
+            entries.find((e) => e.name.toLowerCase() === name.toLowerCase());
+
+        const info = {
+            slicer: 'Desconocido',
+            fileName: cleanFileName(originalFileName),
+            printTime: 0,
+            filamentWeight: 0,
+            weightEstimated: false,
+            materialType: '',
+            pieceCount: 1,
+            plateCount: 0,
+            thumbnail: null,
+            dimensions: null
+        };
+
+        // 1. Leer miniatura principal del plato (Metadata/plate_1.png, plate_2.png, etc.)
+        const plateThumbEntries = entries
+            .filter((e) => /^metadata\/plate_\d+\.(png|jpg|jpeg)$/i.test(e.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+        const fallbackThumbEntry =
+            plateThumbEntries[0] ||
+            entries.find((e) => /^metadata\/thumbnail\.(png|jpg|jpeg)$/i.test(e.name)) ||
+            entries.find((e) => /^metadata\/top_\d+\.(png|jpg|jpeg)$/i.test(e.name));
+
+        if (fallbackThumbEntry) {
+            try {
+                const imgBytes = await readZipEntryBytes(bytes, fallbackThumbEntry);
+                const isJpg = /\.(jpg|jpeg)$/i.test(fallbackThumbEntry.name);
+                const mime = isJpg ? 'image/jpeg' : 'image/png';
+                info.thumbnail = {
+                    dataUrl: `data:${mime};base64,${bytesToBase64(imgBytes)}`,
+                    width: 512,
+                    height: 512,
+                    source: 'embedded'
+                };
+            } catch (_) {}
+        }
+
+        // 2. Leer Metadata/slice_info.config (Bambu Studio / OrcaSlicer / Creality Print)
+        const sliceInfoEntry = findEntry('Metadata/slice_info.config');
+        let sliceInfoParsed = false;
+
+        if (sliceInfoEntry) {
+            const xml = await readZipEntryText(bytes, sliceInfoEntry);
+
+            if (/X-BBL-Client-Type/i.test(xml)) {
+                info.slicer = 'Bambu Studio';
+            }
+
+            const plateBlocks = xml.match(/<plate>[\s\S]*?<\/plate>/gi) || [];
+            info.plateCount = plateBlocks.length;
+
+            let totalTime = 0;
+            let totalWeight = 0;
+            let totalObjects = 0;
+            const materials = new Set();
+
+            for (const block of plateBlocks) {
+                const metaTags = block.match(/<metadata\s+[^>]*>/gi) || [];
+                for (const tag of metaTags) {
+                    const attrs = parseXmlAttributes(tag);
+                    if (attrs.key === 'prediction') {
+                        const secs = Math.round(parseFloat(attrs.value));
+                        if (Number.isFinite(secs) && secs > 0) totalTime += secs;
+                    } else if (attrs.key === 'weight') {
+                        const g = parseFloat(attrs.value);
+                        if (Number.isFinite(g) && g > 0) totalWeight += g;
+                    }
+                }
+
+                const objectTags = block.match(/<object\s+[^>]*>/gi) || [];
+                for (const tag of objectTags) {
+                    const attrs = parseXmlAttributes(tag);
+                    if (String(attrs.skipped || 'false').toLowerCase() !== 'true') {
+                        totalObjects++;
+                    }
+                }
+
+                const filamentTags = block.match(/<filament\s+[^>]*>/gi) || [];
+                let plateFilamentSum = 0;
+                for (const tag of filamentTags) {
+                    const attrs = parseXmlAttributes(tag);
+                    if (attrs.type) materials.add(attrs.type.trim());
+                    const usedG = parseFloat(attrs.used_g);
+                    if (Number.isFinite(usedG) && usedG > 0) plateFilamentSum += usedG;
+                }
+                if (totalWeight === 0 && plateFilamentSum > 0) {
+                    totalWeight += plateFilamentSum;
+                }
+            }
+
+            if (totalTime > 0) info.printTime = totalTime;
+            if (totalWeight > 0) info.filamentWeight = totalWeight;
+            if (totalObjects > 0) info.pieceCount = totalObjects;
+            if (materials.size > 0) info.materialType = Array.from(materials).join(', ');
+            sliceInfoParsed = info.printTime > 0 || info.filamentWeight > 0;
+        }
+
+        // 3. Leer dimensiones XY desde Metadata/plate_1.json si existe
+        let dimX = 0;
+        let dimY = 0;
+        let dimZ = 0;
+        const plateJsonEntry = entries
+            .filter((e) => /^metadata\/plate_\d+\.json$/i.test(e.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))[0];
+
+        if (plateJsonEntry) {
+            try {
+                const plateJson = JSON.parse(await readZipEntryText(bytes, plateJsonEntry));
+                if (Array.isArray(plateJson.bbox_all) && plateJson.bbox_all.length === 4) {
+                    dimX = Math.max(0, plateJson.bbox_all[2] - plateJson.bbox_all[0]);
+                    dimY = Math.max(0, plateJson.bbox_all[3] - plateJson.bbox_all[1]);
+                }
+            } catch (_) {}
+        }
+
+        // 4. Inspeccionar cabecera de Metadata/plate_*.gcode (para detectar slicer exacto, max_z_height, o parseo completo si faltó slice_info)
+        const gcodeEntries = entries
+            .filter((e) => /\.gcode$/i.test(e.name))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+        if (gcodeEntries.length > 0) {
+            if (sliceInfoParsed) {
+                // Solo leer los primeros 64 KB del primer gcode para obtener slicer exacto y max_z_height sin descomprimir 10+ MB
+                try {
+                    const headerText = await readZipEntryText(bytes, gcodeEntries[0], 64 * 1024);
+                    const headerLines = headerText.split(/\r?\n/);
+                    const detected = detectSlicer(headerLines);
+                    if (detected !== 'Desconocido') info.slicer = detected;
+
+                    for (const line of headerLines) {
+                        const mz = line.match(/;\s*max_z_height\s*[:=]\s*(\d+(?:\.\d+)?)/i);
+                        if (mz) {
+                            dimZ = parseFloat(mz[1]);
+                            break;
+                        }
+                    }
+                } catch (_) {}
+            } else {
+                // Fallback: no había slice_info.config, parsear los .gcode internos directamente
+                let sumTime = 0;
+                let sumWeight = 0;
+                let sumPieces = 0;
+
+                for (const gEntry of gcodeEntries) {
+                    const gText = await readZipEntryText(bytes, gEntry);
+                    const parsed = parseGcode(gText, originalFileName);
+                    if (info.slicer === 'Desconocido' && parsed.slicer !== 'Desconocido') {
+                        info.slicer = parsed.slicer;
+                    }
+                    if (!info.materialType && parsed.materialType) {
+                        info.materialType = parsed.materialType;
+                    }
+                    if (!info.thumbnail && parsed.thumbnail) {
+                        info.thumbnail = parsed.thumbnail;
+                    }
+                    sumTime += parsed.printTime;
+                    sumWeight += parsed.filamentWeight;
+                    sumPieces += parsed.pieceCount;
+                    if (parsed.weightEstimated) info.weightEstimated = true;
+                }
+
+                info.plateCount = gcodeEntries.length;
+                info.printTime = sumTime;
+                info.filamentWeight = sumWeight;
+                info.pieceCount = Math.max(1, sumPieces);
+            }
+        }
+
+        if (dimX > 0 || dimY > 0 || dimZ > 0) {
+            info.dimensions = { x: dimX, y: dimY, z: dimZ };
+        }
+
+        if (info.printTime === 0 && info.filamentWeight === 0) {
+            throw new Error(
+                'Este archivo .3mf no contiene datos de laminado (G-code / slice_info). Exportalo laminado como .gcode.3mf desde Bambu Studio u OrcaSlicer.'
+            );
+        }
+
+        return info;
+    }
+
+    /**
+     * Lee un archivo G-code o .gcode.3mf de forma eficiente y genera miniatura embebida o render 3D fallback.
      */
     async function readGcodeFileSmart(file) {
+        const lowerName = String(file.name || '').toLowerCase();
+        if (lowerName.endsWith('.3mf')) {
+            const buffer = await file.arrayBuffer();
+            return parseGcode3mf(buffer, file.name);
+        }
+
         const FULL_READ_LIMIT = 8 * 1024 * 1024; // 8 MB
         const HEAD_BYTES = 1536 * 1024; // 1.5 MB para incluir miniaturas base64 grandes
         const TAIL_BYTES = 512 * 1024; // 512 KB pie
@@ -894,6 +1234,7 @@
     const GcodeParser = {
         parseDurationToSeconds,
         parseGcode,
+        parseGcode3mf,
         extractEmbeddedThumbnail,
         extractToolpathGeometry,
         renderToolpathPreview,
