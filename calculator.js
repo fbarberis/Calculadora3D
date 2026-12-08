@@ -26,7 +26,7 @@
             name: 'Perfil Promedio (Genérica / Otra)',
             watts: 120,
             price: 750000,
-            lifespanHours: 3000,
+            lifespanHours: 3500,
             notes: '220×220×250 mm · Promedio FDM estándar'
         },
         {
@@ -50,7 +50,7 @@
             name: 'Anycubic Kobra 3',
             watts: 125,
             price: 1050000,
-            lifespanHours: 3000,
+            lifespanHours: 3500,
             notes: '250×250×260 mm · ~125W prom. PLA · Alta velocidad / ACE Pro'
         },
         {
@@ -66,7 +66,7 @@
             name: 'Flashforge AD5X',
             watts: 130,
             price: 890000,
-            lifespanHours: 3000,
+            lifespanHours: 3500,
             notes: '220×220×220 mm · ~130W prom. PLA · CoreXY multicolor IFS'
         },
         {
@@ -74,7 +74,7 @@
             name: 'Anycubic Kobra X',
             watts: 105,
             price: 950000,
-            lifespanHours: 3000,
+            lifespanHours: 3500,
             notes: '260×260×260 mm · ~105W prom. PLA · Multicolor ACE Gen 2'
         }
     ];
@@ -2032,7 +2032,7 @@
                 name: row.querySelector('.pr-edit-name').value.trim() || orig.name,
                 watts: Math.max(0, parseFloat(row.querySelector('.pr-edit-watts').value) || 0),
                 price: Math.max(0, parseFloat(row.querySelector('.pr-edit-price').value) || 0),
-                lifespanHours: Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3000),
+                lifespanHours: Math.max(1, parseFloat(row.querySelector('.pr-edit-hours').value) || 3500),
                 notes: orig.notes || ''
             });
         });
@@ -2595,7 +2595,7 @@
                     name,
                     watts: Math.max(0, parseFloat(wattsEl.value) || 120),
                     price: Math.max(0, parseFloat(priceEl.value) || 750000),
-                    lifespanHours: Math.max(1, parseFloat(hoursEl.value) || 3000),
+                    lifespanHours: Math.max(1, parseFloat(hoursEl.value) || 3500),
                     notes: 'Perfil personalizado'
                 });
                 nameEl.value = wattsEl.value = priceEl.value = hoursEl.value = '';
